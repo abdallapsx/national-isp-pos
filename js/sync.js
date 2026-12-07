@@ -5,7 +5,9 @@
 const Sync = (() => {
   const CFG_KEY = 'watani_sync_cfg', ST_KEY = 'watani_sync_state';
   const API = 'https://api.github.com';
-  let cfg = load(CFG_KEY, { token: '', owner: '', repo: '', branch: 'main', auto: true, device: '' });
+  let cfg = load(CFG_KEY, { token: '', owner: '', repo: '', branch: 'main', auto: true, device: '', deviceId: '' });
+  if (!cfg.deviceId) { cfg.deviceId = 'd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+  let whoAmI = () => '';
   let st = load(ST_KEY, { etag: {}, sha: {}, last: 0 });
   let status = { state: 'off', msg: 'المزامنة غير مفعّلة', at: st.last };
   let running = false, again = false, timer = null, debounce = null, listeners = [];
@@ -73,15 +75,46 @@ const Sync = (() => {
     st.sha[path] = j.content.sha; delete st.etag[path];
   }
 
+  /* ---------- الأجهزة ---------- */
+  function guessDevice() {
+    const ua = navigator.userAgent;
+    const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : '';
+    const br = /SamsungBrowser/i.test(ua) ? 'Samsung Internet' : /Edg\//i.test(ua) ? 'Edge' : /Firefox/i.test(ua) ? 'Firefox' : /Chrome/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : 'متصفّح';
+    const model = (ua.match(/Android [\d.]+; ([^;)]+)/) || [])[1];
+    return { os, br, model: model && model !== 'K' ? model.trim() : '' };
+  }
+  const deviceName = () => cfg.device || (() => { const g = guessDevice(); return [g.model || g.os, g.br].filter(Boolean).join(' — '); })();
+  // تسجيل هذا الجهاز ضمن قائمة الأجهزة (كل 10 دقائق أو عند تغيّر الاسم/المستخدم)
+  function touchDevice() {
+    const me = Store.db.devices.find(d => d.id === cfg.deviceId);
+    const g = guessDevice(), user = whoAmI(), name = deviceName();
+    if (me && me.blocked) return false;
+    if (!me || Date.now() - (me.lastSeen || 0) > 10 * 60000 || me.name !== name || me.user !== user) {
+      const o = { id: cfg.deviceId, name, user, os: g.os, browser: g.br, lastSeen: Date.now(), blocked: false };
+      if (me) Object.assign(me, o, { updatedAt: Date.now() }); else Store.db.devices.push({ ...o, firstSeen: Date.now(), updatedAt: Date.now() });
+      Store.recalc();
+    }
+    return true;
+  }
+
   /* ---------- دورة المزامنة ---------- */
   async function cycle() {
     // البيانات
     const remote = await getFile('data.json');
     if (remote && remote.text) Store.mergeData(JSON.parse(remote.text));
+    if (!touchDevice()) { const e = new Error('هذا الجهاز محظور من المدير'); e.blocked = true; throw e; }
     const local = JSON.stringify(Store.exportObj(), null, 1), h = hash(local);
     const needPush = remote === null ? st.lastPushed !== h : remote.missing ? true : remote.text !== local;
-    if (needPush) await putFile('data.json', local, `sync ${cfg.device || 'device'} ${new Date().toISOString()}`);
+    if (needPush) await putFile('data.json', local, `sync ${deviceName()} ${new Date().toISOString()}`);
     st.lastPushed = h;
+    // نسخة احتياطية يومية داخل backups/
+    const day = new Date().toISOString().slice(0, 10);
+    if (st.backupDay !== day) {
+      const path = `backups/${day}.json`;
+      const ex = await getFile(path);
+      if (!ex || ex.missing) await putFile(path, local, `backup ${day}`);
+      st.backupDay = day; delete st.sha[path]; delete st.etag[path];
+    }
     // الصور
     const ri = await getFile('images.json');
     if (ri && ri.text) Store.mergeImages(JSON.parse(ri.text));
@@ -106,6 +139,7 @@ const Sync = (() => {
       return true;
     } catch (e) {
       console.error(e); saveSt();
+      if (e.blocked) { stop(); listeners.forEach(f => f({ state: 'blocked' })); }
       set('error', e.message || 'فشلت المزامنة');
       return false;
     } finally {
@@ -123,6 +157,7 @@ const Sync = (() => {
   }
 
   function configure(c) {
+    c = { ...c }; delete c.deviceId;
     const changedRepo = c.owner !== cfg.owner || c.repo !== cfg.repo || c.branch !== cfg.branch;
     cfg = Object.assign(cfg, c); saveCfg();
     if (changedRepo) { st = { etag: {}, sha: {}, last: 0 }; saveSt(); }
@@ -139,7 +174,7 @@ const Sync = (() => {
     stop();
     if (!enabled()) { set('off', 'المزامنة غير مفعّلة'); return; }
     syncNow();
-    if (cfg.auto) timer = setInterval(syncNow, 45000);
+    if (cfg.auto) timer = setInterval(syncNow, 30000);
   }
   function stop() { clearInterval(timer); timer = null; }
 
@@ -149,7 +184,8 @@ const Sync = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && enabled()) syncNow(); });
 
   return {
-    get cfg() { return { ...cfg }; }, get status() { return status; }, enabled,
+    get cfg() { return { ...cfg }; }, get status() { return status; }, enabled, deviceName,
+    get deviceId() { return cfg.deviceId; }, setWho: (f) => { whoAmI = f; },
     onStatus: (f) => listeners.push(f), syncNow, test, configure, disconnect, start,
   };
 })();

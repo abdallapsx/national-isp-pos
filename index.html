@@ -3,15 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>المكتب الوطني للإنترنت — الكاشير</title>
+  <!-- يمنع الوضع الداكن التلقائي بمتصفّح سامسونج من قلب الألوان -->
+  <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080c0b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>المكتب الوطني للإنترنت — الكاشير</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div class="shell">
+  <div id="login-root"></div>
+  <div class="shell" id="shell" hidden>
     <aside class="rail" id="rail"></aside>
     <main class="main" id="view"></main>
   </div>
@@ -22,6 +31,8 @@
 
   <script src="js/store.js"></script>
   <script src="js/sync.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/notify.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

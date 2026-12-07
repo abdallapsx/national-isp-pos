@@ -12,7 +12,16 @@ const Store = (() => {
     { id: 'c-fiber',  name: 'كيبل فايبر', icon: 'zap' },
     { id: 'c-conv',   name: 'محوّلات', icon: 'plug' },
     { id: 'c-acc',    name: 'ملحقات', icon: 'tag' },
+    { id: 'c-cam',    name: 'كامرات مراقبة', icon: 'cctv' },
   ];
+  const DEFAULT_EXP = [
+    { id: 'e-towers', name: 'إيجار الأبراج' }, { id: 'e-shop', name: 'إيجار المحل' },
+    { id: 'e-salary', name: 'رواتب الموظفين' }, { id: 'e-power', name: 'كهرباء ومولّدة' },
+    { id: 'e-bw', name: 'سعات وإنترنت' }, { id: 'e-maint', name: 'صيانة ومعدّات' }, { id: 'e-other', name: 'أخرى' },
+  ];
+  // المدير الافتراضي — تُغيَّر كلمة المرور من لوحة المدير
+  const DEFAULT_ADMIN = { id: 'u-admin', username: 'admin', name: 'المدير', role: 'admin', salt: 'default',
+    hash: '8938e28d00cc4d0b087f84900e8b17bb489132fb161466446704226cdc4ca338', perms: [], active: true, updatedAt: 0 };
   const UNITS = ['قطعة', 'متر', 'لفّة', 'كرتون', 'علبة'];
   const now = () => Date.now();
   const iso = () => new Date().toISOString();
@@ -21,9 +30,12 @@ const Store = (() => {
 
   const blank = () => ({
     version: 2,
-    settings: { shopName: 'المكتب الوطني للإنترنت', phone: '', address: '', footer: 'شكراً لتعاملكم معنا', lowStock: 5, autoPrint: false, updatedAt: 0 },
+    settings: { shopName: 'المكتب الوطني للإنترنت', phone: '', address: '', footer: 'شكراً لتعاملكم معنا', lowStock: 5, logo: '',
+      notify: { ntfyTopic: '', tgToken: '', tgChat: '', onSale: true, onPay: true }, updatedAt: 0 },
     categories: DEFAULT_CATEGORIES.map(c => ({ ...c, updatedAt: 0 })),
     items: [], customers: [], sales: [], payments: [], movements: [],
+    users: [{ ...DEFAULT_ADMIN }], devices: [], expenses: [],
+    expenseCats: DEFAULT_EXP.map(c => ({ ...c, updatedAt: 0 })), cameras: [],
     deleted: {},
   });
 
@@ -33,7 +45,12 @@ const Store = (() => {
     const b = blank();
     d = Object.assign(b, d || {});
     d.settings = Object.assign(blank().settings, d.settings);
+    d.settings.notify = Object.assign(blank().settings.notify, d.settings.notify || {});
     d.deleted = d.deleted || {};
+    // إضافة العناصر الافتراضية الجديدة للبيانات القديمة (إذا ما انحذفت)
+    const ensure = (arr, defs) => defs.forEach(x => { if (!arr.some(a => a.id === x.id) && !d.deleted[x.id]) arr.push({ ...x, updatedAt: 0 }); });
+    ensure(d.categories, DEFAULT_CATEGORIES); ensure(d.expenseCats, DEFAULT_EXP);
+    if (!d.users.some(u => u.role === 'admin' && u.active !== false)) ensure(d.users, [DEFAULT_ADMIN]);
     return d;
   }
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -102,12 +119,21 @@ const Store = (() => {
   const onChange = (f) => listeners.push(f);
   const kill = (id) => { db.deleted[id] = now(); };
 
+  /* ---------- عام: إضافة/تعديل/حذف لأي مجموعة ---------- */
+  function put(coll, data, prefix = 'x') {
+    const ex = data.id && db[coll].find(x => x.id === data.id);
+    if (ex) { Object.assign(ex, data, { updatedAt: now() }); save(); return ex; }
+    const o = { createdAt: iso(), ...data, id: data.id || uid(prefix), updatedAt: now() };
+    db[coll].push(o); save(); return o;
+  }
+  function del(coll, id) { db[coll] = db[coll].filter(x => x.id !== id); kill(id); save(); }
+
   /* ---------- المواد ---------- */
   function upsertItem(data) {
     let it = data.id && db.items.find(i => i.id === data.id);
     const fields = {
       name: data.name, categoryId: data.categoryId, unit: data.unit || 'قطعة', price: +data.price,
-      code: data.code || '', note: data.note || '',
+      code: data.code || '', note: data.note || '', icon: data.icon || '',
       minStock: data.minStock === '' || data.minStock == null ? null : +data.minStock, updatedAt: now(),
     };
     if (it) {
@@ -166,13 +192,13 @@ const Store = (() => {
     const paid = db.payments.filter(p => p.customerId === id).reduce((a, p) => a + p.amount, 0);
     return Math.round(sold - paid);
   }
-  function addPayment(customerId, amount, note = '') { db.payments.push({ id: uid('p'), customerId, amount: +amount, note, date: iso() }); save(); }
+  function addPayment(customerId, amount, note = '', user = '') { const p = { id: uid('p'), customerId, amount: +amount, note, user, date: iso() }; db.payments.push(p); save(); return p; }
   function deletePayment(id) { db.payments = db.payments.filter(p => p.id !== id); kill(id); save(); }
   function deleteCustomer(id) { db.customers = db.customers.filter(c => c.id !== id); kill(id); save(); }
 
   /* ---------- البيع ---------- */
   const nextSaleNo = () => db.sales.reduce((m, s) => Math.max(m, s.no || 0), 0) + 1;
-  function createSale({ lines, discount, customerId, paid, received }) {
+  function createSale({ lines, discount, customerId, paid, received, user, device }) {
     recalc();
     const need = {};
     lines.forEach(l => need[l.itemId] = (need[l.itemId] || 0) + +l.qty);
@@ -193,6 +219,7 @@ const Store = (() => {
       customerId: cust ? cust.id : null, customerName: cust ? cust.name : '',
       items, subtotal, discount: Math.round(+discount || 0), total,
       paid: Math.round(Math.min(+paid, total)), received: +received || 0,
+      user: user || '', device: device || '',
     };
     db.sales.push(sale); save();
     return sale;
@@ -220,6 +247,7 @@ const Store = (() => {
     };
     const strip = (arr) => arr.map(({ stock, cost, ...r }) => r);
     const before = JSON.stringify(exportObj());
+    const oldSales = new Set(db.sales.map(s => s.id)), oldPays = new Set(db.payments.map(p => p.id));
     db = {
       version: 2,
       settings: (remote.settings.updatedAt || 0) > (db.settings.updatedAt || 0) ? remote.settings : db.settings,
@@ -229,11 +257,19 @@ const Store = (() => {
       sales: union(db.sales, remote.sales).sort((a, b) => a.date.localeCompare(b.date)),
       payments: union(db.payments, remote.payments),
       movements: union(db.movements, remote.movements),
+      users: lww(db.users, remote.users),
+      devices: lww(db.devices, remote.devices),
+      expenses: lww(db.expenses, remote.expenses),
+      expenseCats: lww(db.expenseCats, remote.expenseCats),
+      cameras: lww(db.cameras, remote.cameras),
       deleted: del,
     };
+    db = normalize(db);
     recalc(); persist();
     const changed = before !== JSON.stringify(exportObj());
-    if (changed) listeners.forEach(f => f('remote'));
+    const newSales = db.sales.filter(s => !oldSales.has(s.id));
+    const newPays = db.payments.filter(p => !oldPays.has(p.id));
+    if (changed) listeners.forEach(f => f('remote', { newSales, newPays }));
     return changed;
   }
   function mergeImages(remote) {
@@ -294,7 +330,7 @@ const Store = (() => {
 
   recalc();
   return {
-    get db() { return db; }, UNITS, uid, round, save, onChange, recalc,
+    get db() { return db; }, UNITS, uid, round, save, onChange, recalc, put, del,
     upsertItem, addStock, deleteItem, image, setImage,
     upsertCategory, deleteCategory,
     upsertCustomer, customerDebt, addPayment, deletePayment, deleteCustomer,
