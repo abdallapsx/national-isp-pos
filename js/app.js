@@ -13,7 +13,7 @@ const qtyFmt = (n) => nf.format(+n || 0);
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const showDate = (iso) => { const d = new Date(iso); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
-const time12 = (d) => { let h = d.getHours(); const ap = h < 12 ? 'ص' : 'م'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())} ${ap}`; };
+const time12 = (d, sec) => { let h = d.getHours(); const ap = h < 12 ? 'ص' : 'م'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())}${sec ? ':' + pad(d.getSeconds()) : ''} ${ap}`; };
 const showTime = (iso) => time12(new Date(iso));
 const ago = (t) => {
   if (!t) return 'لم تتم بعد';
@@ -125,7 +125,7 @@ const S = {
   period: 'today', from: ymd(new Date()), to: ymd(new Date()), saleSearch: '',
   itemSearch: '', itemCat: '', lowOnly: false,
   posSearch: '', posCat: '',
-  cart: [], discount: 0, payType: 'cash', paidPartial: '', received: '', customerId: '',
+  cart: [], discount: 0, payType: 'cash', paidPartial: '', received: '', customerId: '', custName: '', custPhone: '',
   custSearch: '', camSearch: '', expCat: '', expTab: 'overview', expMonth: '', arrange: false,
 };
 
@@ -211,7 +211,13 @@ function renderRail() {
     <div class="logo" title="${esc(st().shopName)}">${logoHTML()}</div>
     ${Object.entries(PAGES).filter(([, p]) => p.ok()).map(([k, p]) => `<button class="nav ${S.page === k ? 'on' : ''}" data-act="go" data-page="${k}">${ic(p.i)}${p.nav}${k === 'items' && low ? `<span class="dot num">${low}</span>` : ''}${k === 'expenses' && unpaidDues().length ? `<span class="dot num">${unpaidDues().length}</span>` : ''}</button>`).join('')}
     <div class="grow"></div>
-    <button class="user-chip" data-act="logout" title="تسجيل خروج">${ic('logout')}<b>${esc(u?.name || '')}</b>خروج</button>
+    ${(() => { const n = overdueList().length; return `<button class="nav bell ${n ? 'ring' : ''}" data-act="alerts" title="المشتركين المتأخرين بالدفع">${ic('bell')}التنبيهات${n ? `<span class="dot num">${n}</span>` : ''}</button>`; })()}
+    <div class="me-card" title="${esc(u?.username || '')}">
+      <span class="av">${esc((u?.name || '?').trim().charAt(0))}</span>
+      <b>${esc(u?.name || '')}</b>
+      <small>${u?.role === 'admin' ? 'مدير' : 'كاشير'}</small><small class="mono">@${esc(u?.username || '')}</small>
+      <button class="me-out" data-act="logout">${ic('logout')}خروج</button>
+    </div>
     <button class="sync-pill ${ss.state}" data-act="sync" title="${esc(ss.msg)}"><span class="led"></span><span>${syncLabel(ss)}</span></button>
     <div class="clock" id="clock"></div>`;
   tick();
@@ -220,9 +226,51 @@ const syncLabel = (s) => ({ off: 'بدون مزامنة', ok: 'متزامن', bu
 function tick() {
   const c = $('#clock'); if (!c) return;
   const d = new Date();
-  c.innerHTML = `<b>${time12(d)}</b><span class="num">${showDate(d.toISOString())}</span>`;
+  c.innerHTML = `<b class="num">${time12(d, true)}</b><span class="num">${showDate(d.toISOString())}</span>`;
+  // بداية يوم جديد: رقم الفاتورة يرجع من الأوّل
+  const day = d.toDateString();
+  if (tick.day && tick.day !== day && S.page === 'pos') renderCart();
+  tick.day = day;
 }
-setInterval(tick, 20000);
+setInterval(tick, 1000);
+
+/* ---------------- ديون المشتركين: توزيع التسديدات على الوصولات + المتأخرين ---------------- */
+function custLedger(id) {
+  const sales = db().sales.filter(s => s.customerId === id).sort((a, b) => a.date.localeCompare(b.date));
+  const rem = new Map(sales.map(s => [s.id, s.total - s.paid]));
+  let pool = 0;
+  db().payments.filter(p => p.customerId === id).forEach(p => {
+    if (p.saleId && rem.has(p.saleId)) { const r = rem.get(p.saleId), use = Math.max(0, Math.min(r, p.amount)); rem.set(p.saleId, r - use); pool += p.amount - use; }
+    else pool += p.amount;
+  });
+  sales.forEach(s => { const r = rem.get(s.id); if (r > 0 && pool > 0) { const use = Math.min(r, pool); rem.set(s.id, r - use); pool -= use; } });
+  const open = sales.filter(s => rem.get(s.id) > 0);
+  const days = open[0] ? Math.floor((Date.now() - new Date(open[0].date)) / 86400000) : 0;
+  return { rem, open, days, debt: Store.customerDebt(id) };
+}
+function overdueList() {
+  const lim = +st().debtDays || 15;
+  return db().customers.map(c => ({ c, ...custLedger(c.id) })).filter(x => x.debt > 0 && x.days >= lim).sort((a, b) => b.days - a.days);
+}
+const waPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('07') ? '964' + d.slice(1) : d.startsWith('7') && d.length === 10 ? '964' + d : d; };
+function alertsModal() {
+  const lim = +st().debtDays || 15, list = overdueList();
+  modal({
+    icon: 'bell', color: 'c-red', title: 'تنبيهات الديون', sub: `مشتركين ما دفعوا من ${lim} يوم أو أكثر`, wide: true,
+    body: `
+      ${can('settings') ? `<div class="alert-set"><span>نبّهني إذا تأخّر المشترك أكثر من</span><input class="inp num" type="number" min="1" max="365" id="debt-days" value="${lim}"><span>يوم</span><button class="btn sm pri" data-act="save-debt-days">${ic('check')}حفظ</button></div>` : ''}
+      ${list.length ? `<div class="dues">${list.map(x => {
+        const msg = encodeURIComponent(`مرحباً ${x.c.name}، نذكّرك بوجود مبلغ ${moneyTxt(x.debt)} مستحقّ لـ ${st().shopName}. شكراً لتعاملك معنا.`);
+        return `<div class="due k-red">
+          <span class="due-ico">${ic('alert')}</span>
+          <div class="due-b"><b>${esc(x.c.name)}</b><span>${x.c.phone ? `<a class="num" href="tel:${esc(x.c.phone)}">${esc(x.c.phone)}</a> · ` : ''}أقدم وصل غير مسدّد قبل <b class="num t-red">${x.days}</b> يوم</span></div>
+          <div class="due-amt t-amber">${money(x.debt)}</div>
+          ${x.c.phone ? `<a class="btn sm" href="https://wa.me/${waPhone(x.c.phone)}?text=${msg}" target="_blank" rel="noopener">واتساب</a>` : '<span></span>'}
+          <div style="display:flex;gap:4px"><button class="icon-btn" title="كشف حساب" data-act="statement" data-id="${x.c.id}">${ic('eye')}</button>${can('collect') ? `<button class="btn sm pri" data-act="pay-debt" data-id="${x.c.id}">${ic('hand')}تسديد</button>` : ''}</div>
+        </div>`;
+      }).join('')}</div>` : `<div class="empty"><div class="ring">${ic('check')}</div>ما كو مشتركين متأخرين — كلشي تمام</div>`}`,
+  });
+}
 
 function render() {
   if (!me()) return showLogin();
@@ -483,6 +531,10 @@ function renderCart() {
         </select>
         ${can('customers') ? `<button class="btn" data-act="new-cust" data-from="pos" title="مشترك جديد">${ic('plus')}</button>` : ''}
       </div>
+      ${(() => { const cu = S.customerId && db().customers.find(x => x.id === S.customerId); return `<div class="cust-info">
+        <div class="ci">${ic('user')}<input class="inp" id="c-in-name" placeholder="اسم الزبون" value="${esc(cu ? cu.name : S.custName)}" ${cu ? 'readonly' : ''} autocomplete="off"></div>
+        <div class="ci">${ic('phone')}<input class="inp num" type="tel" id="c-in-phone" placeholder="رقم الهاتف" value="${esc(cu ? cu.phone || '' : S.custPhone)}" ${cu ? 'readonly' : ''} autocomplete="off"></div>
+      </div>`; })()}
       ${prevDebt > 0 ? `<div class="hint t-amber" style="margin:0">عليه دين سابق: ${moneyTxt(prevDebt)}</div>` : ''}
     </div>
 
@@ -543,6 +595,8 @@ function renderCart() {
   $$('[data-line-price]', c).forEach(inp => inp.onchange = () => { S.cart[+inp.dataset.linePrice].price = Math.max(0, +inp.value || 0); renderCart(); });
   const dc = $('#discount'); if (dc) dc.onchange = (e) => { S.discount = Math.max(0, +e.target.value || 0); renderCart(); };
   $('#cust-sel').onchange = (e) => { S.customerId = e.target.value; renderCart(); };
+  $('#c-in-name').oninput = (e) => { if (!S.customerId) S.custName = e.target.value; };
+  $('#c-in-phone').oninput = (e) => { if (!S.customerId) S.custPhone = e.target.value; };
   const rc = $('#received'); if (rc) rc.onchange = (e) => { S.received = e.target.value; renderCart(); };
   const pp = $('#paid-partial'); if (pp) pp.onchange = (e) => { S.paidPartial = e.target.value; renderCart(); };
 }
@@ -552,14 +606,19 @@ function checkout() {
   if (!can('sell')) return;
   const t = cartTotals();
   if (!S.cart.length) return;
-  if (S.payType !== 'cash' && !S.customerId) return toast('اختر المشترك للبيع بالدين', 'err');
+  if (S.payType !== 'cash' && !S.customerId) {
+    // بيع بالدين لزبون مكتوب اسمه: ينضاف كمشترك تلقائياً
+    if (!S.custName.trim()) return toast('اختر المشترك أو اكتب اسم الزبون للبيع بالدين', 'err');
+    const ex = db().customers.find(c => c.name.trim() === S.custName.trim() && (!S.custPhone || c.phone === S.custPhone.trim()));
+    S.customerId = (ex || Store.upsertCustomer({ name: S.custName.trim(), phone: S.custPhone.trim(), note: '' })).id;
+  }
   try {
     const sale = Store.createSale({
       lines: S.cart.map(l => ({ itemId: l.itemId, qty: l.qty, price: can('discount') ? l.price : db().items.find(i => i.id === l.itemId).price })),
       discount: t.disc, customerId: S.customerId, paid: t.paid, received: S.payType === 'cash' ? +S.received || 0 : 0,
-      user: me().username, device: Sync.deviceId,
+      user: me().username, device: Sync.deviceId, customerName: S.custName.trim(), customerPhone: S.custPhone.trim(),
     });
-    Object.assign(S, { cart: [], discount: 0, payType: 'cash', paidPartial: '', received: '', customerId: '' });
+    Object.assign(S, { cart: [], discount: 0, payType: 'cash', paidPartial: '', received: '', customerId: '', custName: '', custPhone: '' });
     render();
     toast(`تم البيع — وصل رقم ${sale.no}`);
     if (st().notify.onSale) Notify.remote(`🛒 بيع جديد #${sale.no} — ${moneyTxt(sale.total)}`,
@@ -574,7 +633,7 @@ function checkout() {
 function viewSales(v) {
   const sales = db().sales.filter(s => inRange(s.date)).sort((a, b) => b.date.localeCompare(a.date));
   const q = S.saleSearch.trim();
-  const list = q ? sales.filter(s => String(s.no) === q || s.customerName.includes(q) || (s.user || '').includes(q) || s.items.some(l => l.name.toLowerCase().includes(q.toLowerCase()))) : sales;
+  const list = q ? sales.filter(s => String(s.no) === q || s.customerName.includes(q) || (s.customerPhone || '').includes(q) || (s.user || '').includes(q) || s.items.some(l => l.name.toLowerCase().includes(q.toLowerCase()))) : sales;
   const total = sales.reduce((a, s) => a + s.total, 0);
   const cost = sales.reduce((a, s) => a + Store.saleCost(s), 0);
   const cashSales = sales.reduce((a, s) => a + s.paid, 0);
@@ -616,7 +675,7 @@ function saleRow(s) {
   return `<tr>
     <td class="num strong">${s.no}</td>
     <td><div class="num">${showDate(s.date)}</div><div class="small muted">${showTime(s.date)}</div></td>
-    <td>${s.customerName ? esc(s.customerName) : '<span class="muted">زبون نقدي</span>'}</td>
+    <td>${s.customerName ? `<div>${esc(s.customerName)}</div>` : '<span class="muted">زبون نقدي</span>'}${s.customerPhone ? `<div class="small muted num"><a href="tel:${esc(s.customerPhone)}" style="color:inherit">${esc(s.customerPhone)}</a></div>` : ''}</td>
     <td class="small" style="max-width:300px">${s.items.map(l => `${esc(l.name)} × ${qtyFmt(l.qty)}`).join('، ')}</td>
     <td class="strong">${money(s.total)}</td>
     ${can('reports') ? `<td class="${p >= 0 ? 't-green' : 't-red'}">${money(p)}</td>` : ''}
@@ -711,7 +770,7 @@ function viewCustomers(v) {
         <tbody>${list.map(c => `<tr>
           <td><div class="strong">${esc(c.name)}</div>${c.note ? `<div class="small muted">${esc(c.note)}</div>` : ''}</td>
           <td class="num muted">${c.phone ? `<a href="tel:${esc(c.phone)}" style="color:inherit">${esc(c.phone)}</a>` : '—'}</td>
-          <td class="strong ${c.debt > 0 ? 't-amber' : 't-green'}">${money(c.debt)}</td>
+          <td class="strong ${c.debt > 0 ? 't-amber' : 't-green'}">${money(c.debt)}${(() => { if (c.debt <= 0) return ''; const d = custLedger(c.id).days; return d >= (+st().debtDays || 15) ? ` <span class="st-chip late">${ic('bell')}متأخّر <span class="num">${d}</span> يوم</span>` : ''; })()}</td>
           <td><div class="acts">
             ${c.debt > 0 && can('collect') ? `<button class="btn sm pri" data-act="pay-debt" data-id="${c.id}">${ic('hand')}تسديد</button>` : ''}
             <button class="icon-btn" title="كشف حساب" data-act="statement" data-id="${c.id}">${ic('eye')}</button>
@@ -1054,7 +1113,7 @@ function receiptHTML(s, layout = rcLayout()) {
         return `<div style="border-top:${x.style === 'double' ? '3px double' : `1px ${x.style || 'dashed'}`} #000;margin:6px 0"></div>`;
       case 'no': return `<div style="${sty}"><div style="font-size:.42em;font-weight:500">رقم الوصل</div><div class="num" style="line-height:1.1">${s.no}</div></div>`;
       case 'datetime': return `<div style="font-size:${x.size || 12}px">${row(`<span class="num">${showDate(s.date)}</span>`, showTime(s.date))}</div>`;
-      case 'customer': return s.customerName ? `<div style="${sty}">المشترك: <b>${esc(s.customerName)}</b></div>` : '';
+      case 'customer': return s.customerName || s.customerPhone ? `<div style="${sty}">${s.customerName ? `الزبون: <b>${esc(s.customerName)}</b>` : ''}${s.customerPhone ? `<div class="num">${esc(s.customerPhone)}</div>` : ''}</div>` : '';
       case 'cashier': return s.user ? `<div style="${sty}">الكاشير: ${esc((db().users.find(u => u.username === s.user) || {}).name || s.user)}</div>` : '';
       case 'items': return `<table style="font-size:${x.size || 12}px"><thead><tr><th>المادّة</th><th>الكمّية</th><th class="l">المبلغ</th></tr></thead>
         <tbody>${(s.items || []).map(l => `<tr><td>${esc(l.name)}<br><small class="num">${nf.format(l.price)}</small></td><td><span class="num">${qtyFmt(l.qty)}</span> ${esc(l.unit)}</td><td class="l num">${nf.format(Math.round(l.qty * l.price))}</td></tr>`).join('')}</tbody></table>`;
@@ -1529,33 +1588,59 @@ function custModal(id, fromPos) {
     foot: `<button class="btn pri big" data-act="save-cust" data-id="${c?.id || ''}" data-from="${fromPos ? 'pos' : ''}">${ic('check')}حفظ</button>`,
   });
 }
-function payModal(id) {
+function payModal(id, saleId) {
   const c = db().customers.find(x => x.id === id), d = Store.customerDebt(id);
+  const sale = saleId && db().sales.find(x => x.id === saleId);
+  const due = sale ? custLedger(id).rem.get(saleId) || 0 : d;
   modal({
-    icon: 'hand', color: 'c-green', title: 'تسديد دين', sub: `${esc(c.name)} — الدين الحالي ${moneyTxt(d)}`,
-    body: `<div><label class="f">المبلغ المُسدَّد (د.ع) <span class="req">*</span></label><input class="inp num" type="number" inputmode="numeric" min="0" id="p-amt" value="${d}"></div>
+    icon: 'hand', color: 'c-green', title: sale ? `تسديد وصل #${sale.no}` : 'تسديد دين',
+    sub: `${esc(c.name)} — ${sale ? `باقي الوصل ${moneyTxt(due)} · إجمالي الدين ${moneyTxt(d)}` : `الدين الحالي ${moneyTxt(d)}`}`,
+    body: `<div><label class="f">المبلغ المُسدَّد (د.ع) <span class="req">*</span></label><input class="inp num" type="number" inputmode="numeric" min="0" id="p-amt" value="${due}">
+        <div class="quick" style="margin-top:8px"><button data-act="pay-fill" data-v="${due}">كامل ${moneyTxt(due)}</button><button data-act="pay-fill" data-v="${Math.round(due / 2)}">نصف</button>${[10000, 25000, 50000].filter(v => v < due).map(v => `<button class="num" data-act="pay-fill" data-v="${v}">${nf.format(v)}</button>`).join('')}</div>
+        <div class="hint">تكدر تكتب أي مبلغ أقل — يتسجّل تسديد جزئي والباقي يبقى دين.</div></div>
       <div><label class="f">ملاحظة</label><input class="inp" id="p-note"></div>`,
-    foot: `<button class="btn pri big" data-act="save-pay" data-id="${id}">${ic('check')}تسجيل التسديد</button>`,
+    foot: `<button class="btn pri big" data-act="save-pay" data-id="${id}" data-sale="${saleId || ''}">${ic('check')}تسجيل التسديد</button>`,
   });
 }
 function statementModal(id) {
-  const c = db().customers.find(x => x.id === id);
+  const c = db().customers.find(x => x.id === id), L = custLedger(id);
   const rows = [
-    ...db().sales.filter(s => s.customerId === id).map(s => ({ date: s.date, desc: `وصل #${s.no} — ${s.items.map(l => l.name).join('، ')}`, debit: s.total, credit: s.paid, saleId: s.id })),
-    ...db().payments.filter(p => p.customerId === id).map(p => ({ date: p.date, desc: 'تسديد' + (p.note ? ' — ' + p.note : '') + (p.user ? ` (${p.user})` : ''), debit: 0, credit: p.amount, payId: p.id })),
+    ...db().sales.filter(s => s.customerId === id).map(s => ({ date: s.date, sale: s, debit: s.total, credit: s.paid })),
+    ...db().payments.filter(p => p.customerId === id).map(p => ({ date: p.date, pay: p, debit: 0, credit: p.amount })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let bal = 0;
   modal({
-    icon: 'eye', color: 'c-violet', title: 'كشف حساب', sub: `${esc(c.name)}${c.phone ? ' — ' + esc(c.phone) : ''}`, wide: true,
-    body: rows.length ? `<div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>التاريخ</th><th>البيان</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead>
-      <tbody>${rows.map(r => { bal += r.debit - r.credit; return `<tr>
-        <td class="small num">${showDate(r.date)}</td><td class="small">${esc(r.desc)}</td>
-        <td>${r.debit ? money(r.debit) : '—'}</td><td class="t-green">${r.credit ? money(r.credit) : '—'}</td>
-        <td class="strong ${bal > 0 ? 't-amber' : ''}">${money(bal)}</td>
-        <td>${r.payId ? (can('removeDebt') ? `<button class="icon-btn red" title="حذف التسديد" data-act="del-pay" data-id="${r.payId}" data-cust="${id}">${ic('trash')}</button>` : '') : `<button class="icon-btn" data-act="receipt" data-id="${r.saleId}">${ic('receipt')}</button>`}</td>
-      </tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد حركات</div>',
-    foot: Store.customerDebt(id) > 0 && can('collect') ? `<button class="btn pri" data-act="pay-debt" data-id="${id}">${ic('hand')}تسديد</button>` : '',
+    icon: 'eye', color: 'c-violet', title: 'كشف حساب', sub: `${esc(c.name)}${c.phone ? ' — ' + esc(c.phone) : ''}${L.debt > 0 ? ` · الدين ${moneyTxt(L.debt)}${L.days ? ` · أقدم وصل قبل ${L.days} يوم` : ''}` : ''}`, wide: true,
+    body: rows.length ? `<div class="tbl-wrap"><table class="tbl st-tbl">
+      <thead><tr><th>التاريخ</th><th>الوصل</th><th>اسم المادّة</th><th>العدد</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead>
+      <tbody>${rows.map(r => {
+        bal += r.debit - r.credit;
+        if (r.sale) {
+          const s = r.sale, left = L.rem.get(s.id) || 0;
+          return `<tr>
+            <td class="small num">${showDate(s.date)}</td>
+            <td class="num strong">#${s.no}</td>
+            <td class="small">${s.items.map(l => `<div>${esc(l.name)}</div>`).join('')}</td>
+            <td class="small">${s.items.map(l => `<div><span class="num">${qtyFmt(l.qty)}</span> ${esc(l.unit)}</div>`).join('')}</td>
+            <td>${money(s.total)}</td>
+            <td class="t-green">${s.paid ? money(s.paid) : '—'}</td>
+            <td class="strong ${bal > 0 ? 't-amber' : ''}">${money(bal)}</td>
+            <td><div class="acts">${left > 0 && can('collect') ? `<button class="btn sm pri" data-act="pay-sale" data-id="${id}" data-sale="${s.id}" title="تسديد جزئي أو كامل لهذا الوصل">${ic('hand')}تسديد <span class="num">${nf.format(left)}</span></button>` : left <= 0 && s.total > s.paid ? '<span class="st-chip ok">مسدّد</span>' : ''}
+              <button class="icon-btn" title="الوصل" data-act="receipt" data-id="${s.id}">${ic('receipt')}</button></div></td>
+          </tr>`;
+        }
+        const p = r.pay, ps = p.saleId && db().sales.find(x => x.id === p.saleId);
+        return `<tr class="pay-row">
+          <td class="small num">${showDate(p.date)}</td>
+          <td class="num small muted">${ps ? '#' + ps.no : ''}</td>
+          <td class="small"><b class="t-green">${ic('hand')} تسديد${ps ? ' للوصل' : ''}</b>${p.note ? ` — ${esc(p.note)}` : ''}${p.user ? ` <span class="muted">(${esc(p.user)})</span>` : ''}</td>
+          <td class="muted">—</td><td class="muted">—</td>
+          <td class="t-green strong">${money(p.amount)}</td>
+          <td class="strong ${bal > 0 ? 't-amber' : ''}">${money(bal)}</td>
+          <td>${can('removeDebt') ? `<button class="icon-btn red" title="حذف التسديد" data-act="del-pay" data-id="${p.id}" data-cust="${id}">${ic('trash')}</button>` : ''}</td>
+        </tr>`;
+      }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد حركات</div>',
+    foot: L.debt > 0 && can('collect') ? `<button class="btn pri" data-act="pay-debt" data-id="${id}">${ic('hand')}تسديد من الدين الكلّي</button>` : '',
   });
 }
 
@@ -1672,11 +1757,16 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'pay-debt': if (!can('collect')) return denied(); payModal(id); break;
+    case 'pay-sale': if (!can('collect')) return denied(); payModal(id, el.dataset.sale); break;
+    case 'pay-fill': $('#p-amt').value = el.dataset.v; break;
+    case 'alerts': alertsModal(); break;
+    case 'save-debt-days': { const n = Math.max(1, Math.min(365, +$('#debt-days').value || 15)); Store.updateSettings({ debtDays: n }); toast('تم الحفظ'); alertsModal(); renderRail(); break; }
     case 'save-pay': {
       const amt = +$('#p-amt').value; if (!(amt > 0)) return toast('اكتب المبلغ', 'err');
-      const c = db().customers.find(x => x.id === id), debt = Store.customerDebt(id);
+      const c = db().customers.find(x => x.id === id), debt = Store.customerDebt(id), saleId = el.dataset.sale || null;
       if (amt > debt && !can('removeDebt')) return toast(`المبلغ أكبر من الدين (${moneyTxt(debt)})`, 'err');
-      Store.addPayment(id, amt, $('#p-note').value.trim(), me().username); closeModal(); toast('تم تسجيل التسديد'); render();
+      Store.addPayment(id, amt, $('#p-note').value.trim(), me().username, saleId); closeModal(); toast(amt < debt ? 'تم تسجيل تسديد جزئي' : 'تم تسجيل التسديد'); render();
+      if (saleId) statementModal(id);
       if (st().notify.onPay) Notify.remote(`💵 تسديد دين — ${moneyTxt(amt)}`, `${c.name}\nالباقي عليه: ${moneyTxt(Store.customerDebt(id))}\n👤 ${me().name}`, ['moneybag']);
       break;
     }

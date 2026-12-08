@@ -30,7 +30,7 @@ const Store = (() => {
 
   const blank = () => ({
     version: 2,
-    settings: { shopName: 'المكتب الوطني للإنترنت', phone: '', address: '', footer: 'شكراً لتعاملكم معنا', lowStock: 5, logo: '',
+    settings: { shopName: 'المكتب الوطني للإنترنت', phone: '', address: '', footer: 'شكراً لتعاملكم معنا', lowStock: 5, logo: '', debtDays: 15,
       notify: { ntfyTopic: '', tgToken: '', tgChat: '', onSale: true, onPay: true }, updatedAt: 0 },
     categories: DEFAULT_CATEGORIES.map(c => ({ ...c, updatedAt: 0 })),
     items: [], customers: [], sales: [], payments: [], movements: [],
@@ -222,13 +222,14 @@ const Store = (() => {
     const paid = db.payments.filter(p => p.customerId === id).reduce((a, p) => a + p.amount, 0);
     return Math.round(sold - paid);
   }
-  function addPayment(customerId, amount, note = '', user = '') { const p = { id: uid('p'), customerId, amount: +amount, note, user, date: iso() }; db.payments.push(p); save(); return p; }
+  function addPayment(customerId, amount, note = '', user = '', saleId = null) { const p = { id: uid('p'), customerId, amount: +amount, note, user, saleId, date: iso() }; db.payments.push(p); save(); return p; }
   function deletePayment(id) { db.payments = db.payments.filter(p => p.id !== id); kill(id); save(); }
   function deleteCustomer(id) { db.customers = db.customers.filter(c => c.id !== id); kill(id); save(); }
 
   /* ---------- البيع ---------- */
-  const nextSaleNo = () => db.sales.reduce((m, s) => Math.max(m, s.no || 0), 0) + 1;
-  function createSale({ lines, discount, customerId, paid, received, user, device }) {
+  // رقم الفاتورة يبدأ من جديد كل يوم
+  const nextSaleNo = () => { const t = new Date().toDateString(); return db.sales.filter(s => new Date(s.date).toDateString() === t).reduce((m, s) => Math.max(m, s.no || 0), 0) + 1; };
+  function createSale({ lines, discount, customerId, paid, received, user, device, customerName, customerPhone }) {
     recalc();
     const need = {};
     lines.forEach(l => need[l.itemId] = (need[l.itemId] || 0) + +l.qty);
@@ -246,7 +247,7 @@ const Store = (() => {
     const cust = db.customers.find(c => c.id === customerId);
     const sale = {
       id: uid('s'), no: nextSaleNo(), date: iso(),
-      customerId: cust ? cust.id : null, customerName: cust ? cust.name : '',
+      customerId: cust ? cust.id : null, customerName: cust ? cust.name : (customerName || ''), customerPhone: cust ? (cust.phone || '') : (customerPhone || ''),
       items, subtotal, discount: Math.round(+discount || 0), total,
       paid: Math.round(Math.min(+paid, total)), received: +received || 0,
       user: user || '', device: device || '',

@@ -1,5 +1,5 @@
 /* Service Worker — يشغّل الموقع بدون نت (من آخر نسخة) ويعرض الإشعارات */
-const CACHE = 'watani-pos-v4';
+const CACHE = 'watani-pos-v5';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/sync.js', 'js/auth.js', 'js/notify.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
