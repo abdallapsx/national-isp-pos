@@ -36,6 +36,7 @@ const Store = (() => {
     items: [], customers: [], sales: [], payments: [], movements: [],
     users: [{ ...DEFAULT_ADMIN }], devices: [], expenses: [],
     expenseCats: DEFAULT_EXP.map(c => ({ ...c, updatedAt: 0 })), cameras: [],
+    obligations: [], dues: [],
     deleted: {},
   });
 
@@ -127,6 +128,35 @@ const Store = (() => {
     db[coll].push(o); save(); return o;
   }
   function del(coll, id) { db[coll] = db[coll].filter(x => x.id !== id); kill(id); save(); }
+
+  /* ---------- ترتيب المواد بالكاشير ---------- */
+  function setOrder(ids) {
+    let changed = false;
+    ids.forEach((id, i) => { const it = db.items.find(x => x.id === id); if (it && it.order !== i) { it.order = i; it.updatedAt = now(); changed = true; } });
+    if (changed) save();
+  }
+
+  /* ---------- الالتزامات الشهرية (رواتب، إيجارات) ---------- */
+  const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const nextMonth = (k) => { const [y, m] = k.split('-').map(Number); return monthKey(new Date(y, m, 1)); };
+  // ينشئ مستحقّ "غير مدفوع" لكل التزام فعّال بكل شهر (من شهر البداية لهذا الشهر) — id ثابت حتى ما يتكرّر بين الأجهزة
+  function ensureDues() {
+    const cur = monthKey(); let added = 0;
+    db.obligations.forEach(ob => {
+      if (ob.active === false || db.deleted[ob.id]) return;
+      let k = ob.startMonth || monthKey(new Date(ob.createdAt || Date.now())), guard = 0;
+      while (k <= cur && guard++ < 36) {
+        const id = `due-${ob.id}-${k}`;
+        if (!db.deleted[id] && !db.dues.some(d => d.id === id)) {
+          db.dues.push({ id, obligationId: ob.id, month: k, amount: +ob.amount || 0, name: ob.name, kind: ob.kind, status: 'unpaid', createdAt: iso(), updatedAt: 0 });
+          added++;
+        }
+        k = nextMonth(k);
+      }
+    });
+    if (added) save();
+    return added;
+  }
 
   /* ---------- المواد ---------- */
   function upsertItem(data) {
@@ -262,6 +292,8 @@ const Store = (() => {
       expenses: lww(db.expenses, remote.expenses),
       expenseCats: lww(db.expenseCats, remote.expenseCats),
       cameras: lww(db.cameras, remote.cameras),
+      obligations: lww(db.obligations, remote.obligations),
+      dues: lww(db.dues, remote.dues),
       deleted: del,
     };
     db = normalize(db);
@@ -330,7 +362,7 @@ const Store = (() => {
 
   recalc();
   return {
-    get db() { return db; }, UNITS, uid, round, save, onChange, recalc, put, del,
+    get db() { return db; }, UNITS, uid, round, save, onChange, recalc, put, del, setOrder, ensureDues, monthKey,
     upsertItem, addStock, deleteItem, image, setImage,
     upsertCategory, deleteCategory,
     upsertCustomer, customerDebt, addPayment, deletePayment, deleteCustomer,
