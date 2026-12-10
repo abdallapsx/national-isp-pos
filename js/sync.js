@@ -184,7 +184,7 @@ const Sync = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && enabled()) syncNow(); });
 
   return {
-    get cfg() { return { ...cfg }; }, get status() { return status; }, enabled, deviceName,
+    get cfg() { return { ...cfg }; }, get status() { return status; }, enabled, deviceName, touchDevice,
     get deviceId() { return cfg.deviceId; }, setWho: (f) => { whoAmI = f; },
     onStatus: (f) => listeners.push(f), syncNow, test, configure, disconnect, start,
   };

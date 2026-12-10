@@ -520,3 +520,21 @@ details.box summary{cursor:pointer}
   .me-card .av{width:28px;height:28px;font-size:13px;margin:0}
   .me-out{margin:0}
 }
+
+/* ================= v6 — كوكل ================= */
+.g-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px;border-radius:12px;border:1px solid #dadce0;background:#fff;color:#1f1f1f;font-weight:700;font-size:15px;cursor:pointer}
+.g-btn:hover{background:#f6f8f7}
+.g-btn:disabled{opacity:.6}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line-2)}
+.link-btn{border:0;background:transparent;color:var(--brand);cursor:pointer;font-size:13px;padding:4px}
+.link-btn:hover{text-decoration:underline}
+.spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--line-2);border-top-color:var(--brand);margin:6px auto;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.wait-ico{width:64px;height:64px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:var(--amber-bg);color:var(--amber)}
+.wait-ico svg.i{width:28px;height:28px}
+.login-card p b{color:var(--text)}
+.pend-row{background:#e0a53a0d}
+.fb-panel{border-color:#f6ae2d55;background:linear-gradient(160deg,#2a200c,var(--panel) 45%)}
+.fb-logo{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#f6ae2d22;color:#f6ae2d}
+textarea.inp{resize:vertical;font-size:12px;line-height:1.5;direction:ltr;text-align:left}

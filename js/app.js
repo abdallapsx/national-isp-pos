@@ -190,15 +190,193 @@ function showLogin(msg = '') {
   };
   setTimeout(() => $('#l-user')?.focus(), 50);
 }
+/* =================================================================
+   الدخول عبر كوكل (Firebase)
+   ================================================================= */
+function authShell(inner) {
+  $('#shell').hidden = true; closeModal();
+  document.title = `${st().shopName} — تسجيل الدخول`;
+  $('#login-root').innerHTML = `<div class="login"><div class="login-card">
+    <div class="lg">${logoHTML()}</div><h1>${esc(st().shopName)}</h1>${inner}</div></div>`;
+}
+function showSplash(msg, err) {
+  authShell(`<p>${esc(msg)}</p>${err ? `<button class="pay-btn" onclick="location.reload()">${ic('refresh')}إعادة المحاولة</button>` : '<div class="spinner"></div>'}`);
+}
+const googleBtn = `<button type="button" class="g-btn" id="g-btn"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المتابعة بحساب كوكل</button>`;
+function showFbLogin(mode = 'login', msg = '') {
+  const tabs = `<div class="seg" style="width:100%;margin:0"><button class="${mode === 'login' ? 'on' : ''}" data-mode="login" style="flex:1;justify-content:center">دخول</button><button class="${mode === 'signup' ? 'on' : ''}" data-mode="signup" style="flex:1;justify-content:center">إنشاء حساب</button></div>`;
+  const pass = (id, ac) => `<div class="pass-wrap"><input class="inp num" type="password" id="${id}" autocomplete="${ac}" required minlength="6"><button type="button" class="icon-btn" data-eye="${id}" tabindex="-1">${ic('eye')}</button></div>`;
+  authShell(mode === 'reset' ? `
+    <p>نرسلك رابط على الإيميل تغيّر بيه كلمة المرور</p>
+    <form id="fb-form" class="grid">
+      <div><label class="f">الإيميل</label><input class="inp num" type="email" id="f-email" autocomplete="email" required></div>
+      <div class="login-err" id="l-err">${esc(msg)}</div>
+      <button class="pay-btn" type="submit">${ic('key')}إرسال الرابط</button>
+      <button type="button" class="link-btn" data-mode="login">رجوع للدخول</button>
+    </form>` : `
+    ${tabs}
+    ${googleBtn}
+    <div class="or"><span>أو بالإيميل</span></div>
+    <form id="fb-form" class="grid" autocomplete="on">
+      ${mode === 'signup' ? `<div><label class="f">الاسم</label><input class="inp" id="f-name" autocomplete="name" required></div>` : ''}
+      <div><label class="f">الإيميل</label><input class="inp num" type="email" id="f-email" autocomplete="email" required></div>
+      <div><label class="f">كلمة المرور</label>${pass('f-pass', mode === 'signup' ? 'new-password' : 'current-password')}</div>
+      ${mode === 'signup' ? `<div><label class="f">تأكيد كلمة المرور</label>${pass('f-pass2', 'new-password')}</div><div class="hint" style="margin:0">بعد إنشاء الحساب، المدير لازم يوافق عليه قبل ما تكدر تدخل.</div>` : ''}
+      <div class="login-err" id="l-err">${esc(msg)}</div>
+      <button class="pay-btn" type="submit">${ic(mode === 'signup' ? 'user' : 'key')}${mode === 'signup' ? 'إنشاء الحساب' : 'دخول'}</button>
+      ${mode === 'login' ? `<button type="button" class="link-btn" data-mode="reset">نسيت كلمة المرور؟</button>` : ''}
+    </form>`);
+  const root = $('#login-root'), err = (m) => { $('#l-err').textContent = m; };
+  $$('[data-mode]', root).forEach(b => b.onclick = () => showFbLogin(b.dataset.mode));
+  $$('[data-eye]', root).forEach(b => b.onclick = () => { const p = $('#' + b.dataset.eye); p.type = p.type === 'password' ? 'text' : 'password'; b.innerHTML = ic(p.type === 'password' ? 'eye' : 'eyeOff'); });
+  const gb = $('#g-btn');
+  if (gb) gb.onclick = async () => { gb.disabled = true; err(''); try { await FB.loginGoogle(); } catch (e) { err(e.message); gb.disabled = false; } };
+  $('#fb-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $('button[type=submit]', e.target); b.disabled = true; err('');
+    const email = $('#f-email').value;
+    try {
+      if (mode === 'reset') { await FB.resetPassword(email); err(''); toast('تم الإرسال — افتح الإيميل (وتأكد من البريد المزعج Spam)'); showFbLogin('login'); return; }
+      if (mode === 'signup') {
+        if ($('#f-pass').value !== $('#f-pass2').value) throw new Error('كلمتا المرور غير متطابقتين');
+        S.pendingName = $('#f-name').value.trim();
+        await FB.signup(S.pendingName, email, $('#f-pass').value);
+      } else await FB.loginEmail(email, $('#f-pass').value);
+    } catch (x) { err(x.message); b.disabled = false; }
+  };
+  setTimeout(() => $('#login-root input')?.focus(), 50);
+}
+async function fbRoute(u) {
+  if (!u) { FB.stopSync(); S.cart = []; return showFbLogin('login', S.fbMsg || ''); }
+  S.fbMsg = '';
+  showSplash('جارٍ التحقّق من الحساب…');
+  let r;
+  try { r = await FB.resolveMember(u); } catch (e) { return showSplash(e.message, true); }
+  if (r.state === 'noshop') return authShell(`
+    <p>أوّل مرّة — ما كو متجر مسجّل بعد. أنت راح تكون <b>المدير</b>.</p>
+    <div class="kv"><span>الحساب</span><b class="mono">${esc(u.email)}</b></div>
+    <button class="pay-btn" id="mk-shop">${ic('shield')}إنشاء المتجر وتفعيلي كمدير</button>
+    <button class="link-btn" id="fb-out">تسجيل خروج</button>`), bindAuthBtns(async () => { await FB.createShop(st().shopName); fbRoute(u); });
+  if (r.state === 'none') {
+    if (S.pendingName !== undefined) { try { await FB.requestJoin(S.pendingName || u.displayName); } catch (e) { return showSplash(e.message, true); } delete S.pendingName; return fbRoute(u); }
+    return authShell(`
+      <p>حسابك (<span class="mono">${esc(u.email)}</span>) غير مسجّل بالمتجر.</p>
+      <div><label class="f">اسمك</label><input class="inp" id="j-name" value="${esc(u.displayName || '')}"></div>
+      <button class="pay-btn" id="mk-join">${ic('user')}إرسال طلب انضمام للمدير</button>
+      <button class="link-btn" id="fb-out">تسجيل خروج</button>`), bindAuthBtns(null, async () => { await FB.requestJoin($('#j-name').value.trim()); fbRoute(u); });
+  }
+  if (r.state === 'pending') {
+    authShell(`
+      <div class="wait-ico">${ic('cal')}</div>
+      <p><b>طلبك وصل للمدير</b><br>بس يوافق عليه، تدخل للنظام تلقائياً.</p>
+      <div class="kv"><span>الحساب</span><b class="mono">${esc(u.email)}</b></div>
+      <button class="link-btn" id="fb-out">تسجيل خروج</button>`);
+    bindAuthBtns();
+    FB.watchMember((m) => { if (m && m.status === 'active') fbRoute(u); else if (m && m.status !== 'pending') fbRoute(u); });
+    return;
+  }
+  if (r.state !== 'active') {
+    authShell(`<p class="t-red"><b>${r.state === 'rejected' ? 'المدير رفض طلب الانضمام' : 'حسابك موقوف'}</b></p><p>راجع المدير.</p><button class="link-btn" id="fb-out">تسجيل خروج</button>`);
+    return bindAuthBtns();
+  }
+  $('#login-root').innerHTML = '';
+  FB.watchMember((m) => {
+    if (!m || m.status !== 'active') { S.fbMsg = 'تم إيقاف حسابك من المدير'; FB.logout(); return; }
+    if (!$('#shell').hidden && !modalOpen()) render();
+  });
+  start();
+  FB.startSync();
+}
+function bindAuthBtns(onShop, onJoin) {
+  const o = $('#fb-out'); if (o) o.onclick = () => FB.logout();
+  const s = $('#mk-shop'); if (s && onShop) s.onclick = async () => { s.disabled = true; try { await onShop(); } catch (e) { toast(e.message, 'err'); s.disabled = false; } };
+  const j = $('#mk-join'); if (j && onJoin) j.onclick = async () => { j.disabled = true; try { await onJoin(); } catch (e) { toast(e.message, 'err'); j.disabled = false; } };
+}
+
+/* --- لوحة المدير: الأعضاء (Firebase) --- */
+function membersPanel() {
+  const ms = [...FB.members].sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0) || (a.name || '').localeCompare(b.name || '', 'ar'));
+  const pend = ms.filter(m => m.status === 'pending');
+  const badge = (m) => m.status === 'pending' ? '<span class="badge c-amber">بانتظار الموافقة</span>' : m.status === 'active' ? '<span class="badge c-green">فعّال</span>' : m.status === 'rejected' ? '<span class="badge c-red">مرفوض</span>' : '<span class="badge c-red">موقوف</span>';
+  return `
+    ${pend.length ? `<div class="banner">${ic('bell')}<span><b class="num">${pend.length}</b> طلب انضمام جديد بانتظار موافقتك</span></div>` : ''}
+    <div class="panel">
+      <div class="section-title"><h3>${ic('users')}الحسابات (كوكل / إيميل)</h3><span class="small muted">أي شخص يسوي حساب من صفحة الدخول يطلع هنا وتوافق عليه</span></div>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>الشخص</th><th>النوع</th><th>الصلاحيات</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>${ms.map(m => `<tr ${m.status === 'pending' ? 'class="pend-row"' : ''}>
+          <td><div class="namecell"><span class="thumb ${m.role === 'admin' ? 'c-brand' : 'c-violet'}">${ic(m.role === 'admin' ? 'shield' : 'user')}</span><div><div class="strong">${esc(m.name || '')}${m.uid === FB.member?.uid ? ' <span class="small muted">(أنت)</span>' : ''}</div><div class="small muted mono">${esc(m.email || '')}</div></div></div></td>
+          <td>${m.role === 'admin' ? '<span class="badge c-brand">مدير</span>' : '<span class="badge c-violet">موظّف</span>'}</td>
+          <td class="small muted" style="max-width:320px">${m.role === 'admin' ? 'كل الصلاحيات' : (m.perms || []).map(p => (Auth.PERMS.find(x => x[0] === p) || [, p])[1]).join('، ') || '—'}</td>
+          <td>${badge(m)}</td>
+          <td><div class="acts">
+            ${m.status === 'pending' ? `<button class="btn sm pri" data-act="mem-edit" data-id="${m.uid}" data-approve="1">${ic('check')}موافقة</button><button class="btn sm danger" data-act="mem-reject" data-id="${m.uid}">رفض</button>` : ''}
+            ${m.status !== 'pending' && m.uid !== FB.member?.uid ? `<button class="icon-btn" title="تعديل" data-act="mem-edit" data-id="${m.uid}">${ic('edit')}</button>` : ''}
+            ${m.email ? `<button class="icon-btn" title="إرسال رابط تغيير كلمة المرور" data-act="mem-reset" data-id="${m.uid}">${ic('key')}</button>` : ''}
+            ${m.uid !== FB.member?.uid ? `<button class="icon-btn red" title="حذف" data-act="mem-del" data-id="${m.uid}">${ic('trash')}</button>` : ''}
+          </div></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="muted">لا يوجد</td></tr>'}</tbody></table></div>
+    </div>`;
+}
+function memberModal(uid, approve) {
+  const m = FB.members.find(x => x.uid === uid); if (!m) return;
+  const perms = m.status === 'pending' ? Auth.EMPLOYEE_DEFAULT : (m.perms || []);
+  modal({
+    icon: 'user', color: 'c-violet', title: approve ? 'الموافقة على حساب' : 'تعديل الحساب', sub: `${esc(m.name || '')} — <span class="mono">${esc(m.email || '')}</span>`, wide: true,
+    body: `
+      <div class="two">
+        <div><label class="f">الاسم الظاهر</label><input class="inp" id="m-nm" value="${esc(m.name || '')}"></div>
+        <div><label class="f">النوع</label><select class="inp" id="u-role"><option value="employee" ${m.role !== 'admin' ? 'selected' : ''}>موظّف</option><option value="admin" ${m.role === 'admin' ? 'selected' : ''}>مدير (كل الصلاحيات)</option></select></div>
+      </div>
+      <div id="u-perms" ${m.role === 'admin' ? 'hidden' : ''}>
+        <label class="f">الصلاحيات</label>
+        <div class="perm-grid">${Auth.PERMS.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${perms.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div>
+      </div>
+      ${approve ? '' : `<label class="switch"><input type="checkbox" id="u-active" ${m.status === 'active' ? 'checked' : ''}><span class="tr"></span>الحساب فعّال</label>`}`,
+    foot: `<button class="btn pri big" data-act="mem-save" data-id="${uid}" data-approve="${approve ? 1 : ''}">${ic('check')}${approve ? 'موافقة وتفعيل' : 'حفظ'}</button>`,
+    onMount: (r) => { $('#u-role', r).onchange = (e) => { $('#u-perms').hidden = e.target.value === 'admin'; }; },
+  });
+}
+
+/* --- الإعدادات: لوحة Firebase --- */
+function fbPanel() {
+  const on = FB.enabled(), s = FB.status;
+  return `<div class="panel fb-panel">
+    <div class="section-title"><h3><span class="fb-logo">${ic('cloud')}</span>حساب كوكل (Firebase)</h3>
+      ${on ? `<span class="badge ${s.state === 'ok' ? 'c-green' : s.state === 'error' ? 'c-red' : 'c-amber'}">${esc(s.msg)}</span>` : '<span class="badge c-amber">غير مربوط</span>'}</div>
+    ${on ? `<div class="grid">
+      <div class="kv"><span>المشروع</span><b class="mono">${esc(FB.config.projectId)}</b></div>
+      <div class="kv"><span>الحساب الحالي</span><b class="mono">${esc(FB.member?.email || '')}</b></div>
+      <div class="kv"><span>آخر حفظ</span><b>${ago(s.at)}</b></div>
+      <div class="hint">كل المواد والمبيعات والديون والمصاريف والصور تنحفظ بـ Firestore مال هذا المشروع، وتتزامن فوراً لكل الأجهزة. الصلاحيات محمية بقواعد السيرفر.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="sync">${ic('refresh')}مزامنة الآن</button>
+      ${Auth.isAdmin() && !window.FIREBASE_CONFIG?.apiKey ? `<button class="btn danger" data-act="fb-unlink">فصل هذا الجهاز عن Firebase</button>` : ''}</div>
+    </div>` : `<div class="grid">
+      <p class="small muted" style="margin:0;line-height:1.8">اربط النظام بمشروع Firebase مجاني بحسابك بكوكل: حسابات حقيقية (إيميل أو كوكل)، الموظّف يسوي حساب وأنت توافق، والبيانات محفوظة بسيرفرات كوكل.</p>
+      <ol class="steps">
+        <li>ادخل <b class="mono">console.firebase.google.com</b> ← <b>Add project</b> ← سمّه <b class="mono">watani-pos</b>.</li>
+        <li><b>Build ← Authentication ← Get started</b> ← فعّل <b>Email/Password</b> و <b>Google</b>.</li>
+        <li><b>Authentication ← Settings ← Authorized domains ← Add domain</b>: <b class="mono">abdallapsx.github.io</b></li>
+        <li><b>Build ← Firestore Database ← Create database</b> (اختار أقرب موقع، Production mode).</li>
+        <li><b>Firestore ← Rules</b>: الصق محتوى ملف <b class="mono">firestore.rules</b> من الـ repo واضغط <b>Publish</b>.</li>
+        <li><b>Project settings ← Your apps ← Web (&lt;/&gt;)</b> ← سجّل التطبيق وانسخ <b class="mono">firebaseConfig</b> والصقه هنا.</li>
+      </ol>
+      <textarea class="inp mono" id="fb-cfg" rows="7" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};"></textarea>
+      <button class="btn pri" data-act="fb-link">${ic('key')}ربط وإعادة تشغيل</button>
+      <div class="hint">بعد الربط تسجّل دخول بحسابك بكوكل وتصير المدير، وموادّك الحالية تنرفع تلقائياً. دزّلي الإعداد حتى أثبّته بالكود وكل الأجهزة تشتغل عليه بدون لصق.</div>
+    </div>`}
+  </div>`;
+}
+
 function start() {
   $('#shell').hidden = false;
   if (!PAGES[S.page].ok()) S.page = firstPage();
   Sync.setWho(() => me()?.username || '');
-  Store.ensureDues();
+  if (can('expenses')) Store.ensureDues();
   render();
   Sync.start();
 }
-function logout() { Auth.logout(); S.cart = []; showLogin(); }
+function logout() { S.cart = []; if (Auth.fbMode()) { FB.logout(); return; } Auth.logout(); showLogin(); }
 
 /* =================================================================
    الشريط الجانبي
@@ -206,7 +384,7 @@ function logout() { Auth.logout(); S.cart = []; showLogin(); }
 function renderRail() {
   if ($('#shell').hidden) return;
   const low = db().items.filter(i => i.stock <= lowLimit(i)).length;
-  const ss = Sync.status, u = me();
+  const ss = Auth.fbMode() ? FB.status : Sync.status, u = me();
   $('#rail').innerHTML = `
     <div class="logo" title="${esc(st().shopName)}">${logoHTML()}</div>
     ${Object.entries(PAGES).filter(([, p]) => p.ok()).map(([k, p]) => `<button class="nav ${S.page === k ? 'on' : ''}" data-act="go" data-page="${k}">${ic(p.i)}${p.nav}${k === 'items' && low ? `<span class="dot num">${low}</span>` : ''}${k === 'expenses' && unpaidDues().length ? `<span class="dot num">${unpaidDues().length}</span>` : ''}</button>`).join('')}
@@ -215,7 +393,7 @@ function renderRail() {
     <div class="me-card" title="${esc(u?.username || '')}">
       <span class="av">${esc((u?.name || '?').trim().charAt(0))}</span>
       <b>${esc(u?.name || '')}</b>
-      <small>${u?.role === 'admin' ? 'مدير' : 'كاشير'}</small><small class="mono">@${esc(u?.username || '')}</small>
+      <small>${u?.role === 'admin' ? 'مدير' : 'كاشير'}</small><small class="mono" title="${esc(u?.username || '')}">${Auth.fbMode() ? esc(u?.username || '') : '@' + esc(u?.username || '')}</small>
       <button class="me-out" data-act="logout">${ic('logout')}خروج</button>
     </div>
     <button class="sync-pill ${ss.state}" data-act="sync" title="${esc(ss.msg)}"><span class="led"></span><span>${syncLabel(ss)}</span></button>
@@ -810,7 +988,7 @@ const monthRange = (k) => { const [y, m] = k.split('-').map(Number); return [ymd
 const unpaidDues = () => db().dues.filter(d => d.status !== 'paid' && d.month <= Store.monthKey());
 
 function viewExpenses(v) {
-  Store.ensureDues();
+  if (can('expenses')) Store.ensureDues();
   const mk = S.expMonth || Store.monthKey(), [from, to] = monthRange(mk);
   const tab = S.expTab || 'overview', rep = can('reports');
   const monthDues = db().dues.filter(d => d.month === mk);
@@ -1114,7 +1292,7 @@ function receiptHTML(s, layout = rcLayout()) {
       case 'no': return `<div style="${sty}"><div style="font-size:.42em;font-weight:500">رقم الوصل</div><div class="num" style="line-height:1.1">${s.no}</div></div>`;
       case 'datetime': return `<div style="font-size:${x.size || 12}px">${row(`<span class="num">${showDate(s.date)}</span>`, showTime(s.date))}</div>`;
       case 'customer': return s.customerName || s.customerPhone ? `<div style="${sty}">${s.customerName ? `الزبون: <b>${esc(s.customerName)}</b>` : ''}${s.customerPhone ? `<div class="num">${esc(s.customerPhone)}</div>` : ''}</div>` : '';
-      case 'cashier': return s.user ? `<div style="${sty}">الكاشير: ${esc((db().users.find(u => u.username === s.user) || {}).name || s.user)}</div>` : '';
+      case 'cashier': return s.user ? `<div style="${sty}">الكاشير: ${esc(Auth.nameOf(s.user))}</div>` : '';
       case 'items': return `<table style="font-size:${x.size || 12}px"><thead><tr><th>المادّة</th><th>الكمّية</th><th class="l">المبلغ</th></tr></thead>
         <tbody>${(s.items || []).map(l => `<tr><td>${esc(l.name)}<br><small class="num">${nf.format(l.price)}</small></td><td><span class="num">${qtyFmt(l.qty)}</span> ${esc(l.unit)}</td><td class="l num">${nf.format(Math.round(l.qty * l.price))}</td></tr>`).join('')}</tbody></table>`;
       case 'totals': return `<div style="font-size:${x.size || 16}px">
@@ -1230,16 +1408,16 @@ function viewAdmin(v) {
   const perUser = {}; todaySales.forEach(s => { const k = s.user || '—'; perUser[k] = perUser[k] || { n: 0, t: 0 }; perUser[k].n++; perUser[k].t += s.total; });
   const online = (d) => Date.now() - (d.lastSeen || 0) < 15 * 60000;
   v.innerHTML = `<div class="page">
-    ${pageHead('admin', `<button class="btn pri" data-act="new-user">${ic('plus')}مستخدم جديد</button>`)}
+    ${pageHead('admin', Auth.fbMode() ? '' : `<button class="btn pri" data-act="new-user">${ic('plus')}مستخدم جديد</button>`)}
     ${Auth.usingDefaultPassword() ? `<div class="banner">${ic('alert')}<span>كلمة مرور المدير هي الافتراضية — غيّرها الآن من زر التعديل جنب حسابك.</span></div>` : ''}
     <div class="grid stats">
-      ${stat('المستخدمين', 'users', 'c-violet', `<span class="num">${users.length}</span>`, `${users.filter(u => u.role === 'admin').length} مدير`)}
+      ${Auth.fbMode() ? stat('الحسابات', 'users', 'c-violet', `<span class="num">${FB.members.filter(m => m.status === 'active').length}</span>`, `${FB.members.filter(m => m.status === 'pending').length} بانتظار الموافقة`) : stat('المستخدمين', 'users', 'c-violet', `<span class="num">${users.length}</span>`, `${users.filter(u => u.role === 'admin').length} مدير`)}
       ${stat('الأجهزة', 'monitor', 'c-blue', `<span class="num">${devices.length}</span>`, `${devices.filter(online).length} نشط الآن`)}
       ${stat('مبيعات اليوم', 'cart', 'c-brand', money(todaySales.reduce((a, s) => a + s.total, 0)), `<span class="num">${todaySales.length}</span> بيع`)}
-      ${stat('المزامنة', 'cloud', Sync.status.state === 'ok' ? 'c-green' : 'c-amber', esc(syncLabel(Sync.status)), Sync.enabled() ? 'آخر مزامنة ' + ago(Sync.status.at) : 'غير مفعّلة بهذا الجهاز')}
+      ${(() => { const z = Auth.fbMode() ? FB.status : Sync.status; return stat('المزامنة', 'cloud', z.state === 'ok' ? 'c-green' : 'c-amber', esc(syncLabel(z)), Auth.fbMode() ? 'كوكل Firebase · ' + ago(z.at) : Sync.enabled() ? 'آخر مزامنة ' + ago(z.at) : 'غير مفعّلة بهذا الجهاز'); })()}
     </div>
 
-    <div class="panel">
+    ${Auth.fbMode() ? membersPanel() : `<div class="panel">
       <div class="section-title"><h3>${ic('users')}المستخدمين والصلاحيات</h3></div>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>المستخدم</th><th>النوع</th><th>الصلاحيات</th><th>مبيعات اليوم</th><th>الحالة</th><th></th></tr></thead>
@@ -1251,10 +1429,10 @@ function viewAdmin(v) {
           <td>${u.active === false ? '<span class="badge c-red">موقوف</span>' : '<span class="badge c-green">فعّال</span>'}</td>
           <td><div class="acts"><button class="icon-btn" data-act="edit-user" data-id="${u.id}">${ic('edit')}</button>${u.id !== me().id ? `<button class="icon-btn red" data-act="del-user" data-id="${u.id}">${ic('trash')}</button>` : ''}</div></td>
         </tr>`).join('')}</tbody></table></div>
-    </div>
+    </div>`}
 
     <div class="panel">
-      <div class="section-title"><h3>${ic('monitor')}الأجهزة المتصلة بالتوكن</h3><span class="small muted">أي جهاز يحطّ التوكن يظهر هنا تلقائياً</span></div>
+      <div class="section-title"><h3>${ic('monitor')}الأجهزة المتصلة</h3><span class="small muted">أي جهاز يدخل للنظام يظهر هنا تلقائياً</span></div>
       ${devices.length ? `<div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>الجهاز</th><th>النظام / المتصفّح</th><th>آخر مستخدم</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead>
         <tbody>${devices.map(d => `<tr>
@@ -1265,7 +1443,7 @@ function viewAdmin(v) {
           <td>${d.blocked ? '<span class="badge c-red">محظور</span>' : `<span class="status-dot ${online(d) ? 'on' : 'idle'}"></span>${online(d) ? 'نشط' : 'غير نشط'}`}</td>
           <td><div class="acts">${d.id !== Sync.deviceId ? `<button class="btn sm ${d.blocked ? '' : 'danger'}" data-act="dev-block" data-id="${d.id}">${ic('ban')}${d.blocked ? 'رفع الحظر' : 'حظر'}</button><button class="icon-btn red" data-act="dev-del" data-id="${d.id}">${ic('trash')}</button>` : ''}</div></td>
         </tr>`).join('')}</tbody></table></div>
-        <div class="hint">"نشط" = اتصل خلال آخر 15 دقيقة. الحظر يوقف مزامنة الجهاز ويطلّعه من الحساب. للأمان الكامل غيّر التوكن من GitHub.</div>` : `<div class="empty"><div class="ring">${ic('monitor')}</div>ما كو أجهزة بعد — فعّل المزامنة من الإعدادات</div>`}
+        <div class="hint">"نشط" = اتصل خلال آخر 15 دقيقة. الحظر يطلّع الجهاز من الحساب ويوقف مزامنته.</div>` : `<div class="empty"><div class="ring">${ic('monitor')}</div>ما كو أجهزة بعد — فعّل المزامنة من الإعدادات</div>`}
     </div></div>`;
 }
 function userModal(id) {
@@ -1302,6 +1480,7 @@ function viewSettings(v) {
   v.innerHTML = `<div class="page">
     ${pageHead('settings')}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start">
+      ${Auth.isAdmin() || Auth.fbMode() ? fbPanel() : ''}
 
       <div class="panel">
         <div class="section-title"><h3>${ic('store')}بيانات المكتب والشعار</h3></div>
@@ -1347,7 +1526,7 @@ function viewSettings(v) {
       </div>
 
       <div class="panel">
-        <div class="section-title"><h3>${ic('cloud')}المزامنة بين الأجهزة (GitHub)</h3>
+        <div class="section-title"><h3>${ic('cloud')}${Auth.fbMode() ? 'نسخة احتياطية على GitHub (اختياري)' : 'المزامنة بين الأجهزة (GitHub)'}</h3>
           <span class="badge ${badge}" style="${badge ? '' : 'background:var(--panel-3);color:var(--muted)'}">${esc(ss.msg)}</span></div>
         <div class="grid">
           <div class="two">
@@ -1910,7 +2089,22 @@ document.addEventListener('click', async (e) => {
       break;
 
     /* المزامنة */
+    case 'fb-link': try { FB.saveConfig($('#fb-cfg').value); toast('تم — جارٍ إعادة التشغيل'); setTimeout(() => location.reload(), 600); } catch (err) { toast(err.message, 'err'); } break;
+    case 'fb-unlink': confirmBox('فصل هذا الجهاز عن Firebase؟ يرجع يشتغل بالبيانات المحلّية.', () => { FB.clearConfig(); FB.logout().finally(() => location.reload()); }, 'فصل'); break;
+    case 'mem-edit': memberModal(id, !!el.dataset.approve); break;
+    case 'mem-save': {
+      const role = $('#u-role').value, perms = $$('#u-perms input:checked').map(x => x.value);
+      const data = { name: $('#m-nm').value.trim(), role, perms: role === 'admin' ? [] : perms, status: el.dataset.approve ? 'active' : ($('#u-active').checked ? 'active' : 'disabled') };
+      if (id === FB.member?.uid && (role !== 'admin' || data.status !== 'active')) return toast('ما تكدر تشيل صلاحية المدير من حسابك', 'err');
+      try { await FB.updateMember(id, data); closeModal(); toast(el.dataset.approve ? 'تمت الموافقة — يكدر يدخل هسة' : 'تم الحفظ'); }
+      catch (err) { toast(err.code === 'permission-denied' ? 'ما عندك صلاحية' : err.message, 'err'); }
+      break;
+    }
+    case 'mem-reject': confirmBox('رفض طلب الانضمام؟', async () => { try { await FB.updateMember(id, { status: 'rejected' }); } catch (err) { toast(err.message, 'err'); } }, 'رفض'); break;
+    case 'mem-del': { const m = FB.members.find(x => x.uid === id); confirmBox(`حذف حساب <b>${esc(m?.name || '')}</b> من المتجر؟<br><span class="small muted">مبيعاته السابقة تبقى محفوظة.</span>`, async () => { try { await FB.deleteMember(id); } catch (err) { toast(err.message, 'err'); } }, 'حذف'); break; }
+    case 'mem-reset': { const m = FB.members.find(x => x.uid === id); try { await FB.resetPassword(m.email); toast(`انرسل رابط تغيير كلمة المرور إلى ${m.email}`); } catch (err) { toast(err.message, 'err'); } break; }
     case 'sync':
+      if (Auth.fbMode()) { FB.syncNow(); if (Sync.enabled()) Sync.syncNow(); toast('جارٍ المزامنة'); break; }
       if (!Sync.enabled()) { if (can('settings')) { go('settings'); toast('فعّل المزامنة من هنا', 'warn'); } else toast('المزامنة غير مفعّلة — راجع المدير', 'warn'); break; }
       Sync.syncNow().then(ok => ok ? toast('تمت المزامنة') : ok === false && toast(Sync.status.msg, Sync.status.state === 'offline' ? 'warn' : 'err'));
       break;
@@ -1942,12 +2136,22 @@ Store.onChange((src, detail) => {
   else if (typing && a.id) rerenderKeep(a.id);
   else if (!typing) render();
 });
+FB.onStatus((s) => {
+  if (s.state === 'blocked') { S.fbMsg = 'هذا الجهاز محظور من المدير'; FB.logout(); return; }
+  if (!$('#shell').hidden) renderRail();
+});
+FB.onMembers(() => { if (!$('#shell').hidden && S.page === 'admin' && !modalOpen()) render(); else if (!$('#shell').hidden) renderRail(); });
 Sync.onStatus((s) => {
-  if (s.state === 'blocked') { Auth.logout(); showLogin('هذا الجهاز محظور من المدير'); return; }
+  if (s.state === 'blocked') { if (Auth.fbMode()) { S.fbMsg = 'هذا الجهاز محظور من المدير'; FB.logout(); return; } Auth.logout(); showLogin('هذا الجهاز محظور من المدير'); return; }
   renderRail();
   if ((S.page === 'settings' || S.page === 'admin') && !modalOpen() && document.activeElement?.tagName !== 'INPUT' && !$('#shell').hidden) render();
 });
 
 /* --- التشغيل --- */
-if (me()) start(); else { showLogin(); Sync.setWho(() => ''); Sync.start(); }
+(async function boot() {
+  if (!FB.enabled()) { if (me()) start(); else { showLogin(); Sync.setWho(() => ''); Sync.start(); } return; }
+  showSplash('جارٍ الاتصال بكوكل…');
+  try { await FB.init(); } catch (e) { return showSplash(e.message, true); }
+  FB.onAuth((u) => fbRoute(u));
+})();
 })();

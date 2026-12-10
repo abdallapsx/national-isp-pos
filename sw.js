@@ -1,6 +1,6 @@
 /* Service Worker — يشغّل الموقع بدون نت (من آخر نسخة) ويعرض الإشعارات */
-const CACHE = 'watani-pos-v5';
-const ASSETS = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/sync.js', 'js/auth.js', 'js/notify.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'watani-pos-v6';
+const ASSETS = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/sync.js', 'js/firebase-config.js', 'js/fb.js', 'js/auth.js', 'js/notify.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}));
@@ -12,6 +12,11 @@ self.addEventListener('activate', (e) => {
 // الشبكة أولاً (حتى يوصل أي تحديث فوراً)، والكاش إذا ماكو نت
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
+  // مكتبة Firebase: من الكاش أوّلاً حتى يشتغل الدخول بدون نت
+  if (e.request.method === 'GET' && u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) {
+    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return res; })));
+    return;
+  }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; })

@@ -1,0 +1,81 @@
+rules_version = '2';
+// قواعد حماية بيانات نظام المكتب الوطني للإنترنت
+// الصقها بـ Firebase Console ← Firestore Database ← Rules ← Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /shops/{shop} {
+      function mpath() { return /databases/$(database)/documents/shops/$(shop)/members/$(request.auth.uid); }
+      function signed() { return request.auth != null; }
+      function active() { return signed() && exists(mpath()) && get(mpath()).data.status == 'active'; }
+      function admin() { return active() && get(mpath()).data.role == 'admin'; }
+      function can(p) { return admin() || (active() && p in get(mpath()).data.perms); }
+      function canDelete(c) {
+        return ((c == 'sales' || c == 'payments' || c == 'customers') && can('removeDebt'))
+          || ((c == 'items' || c == 'movements') && can('items') && can('prices'))
+          || ((c == 'expenses' || c == 'obligations' || c == 'dues' || c == 'expenseCats') && can('expenses'))
+          || (c == 'cameras' && can('cameras'))
+          || (c == 'categories' && can('settings'))
+          || (c == 'devices' && admin());
+      }
+
+      // وثيقة المتجر: تنشأ مرّة وحدة — اللي ينشئها يصير المالك
+      allow read: if signed();
+      allow create: if signed() && request.resource.data.owner == request.auth.uid;
+      allow update: if admin();
+
+      // الحسابات: أي شخص يطلب انضمام (معلّق بدون صلاحيات)، والمدير يوافق ويحدد الصلاحيات
+      match /members/{uid} {
+        allow read: if signed() && (request.auth.uid == uid || active());
+        allow create: if signed() && request.auth.uid == uid && (
+          (request.resource.data.role == 'employee' && request.resource.data.status == 'pending' && request.resource.data.perms.size() == 0)
+          || (request.resource.data.role == 'admin' && request.resource.data.status == 'active'
+              && getAfter(/databases/$(database)/documents/shops/$(shop)).data.owner == request.auth.uid));
+        allow update, delete: if admin();
+      }
+
+      match /meta/{doc} { allow read: if active(); allow write: if can('settings'); }
+      match /images/{id} { allow read: if active(); allow write: if can('items'); }
+      match /devices/{id} { allow read: if active(); allow create, update: if active(); allow delete: if admin(); }
+
+      match /items/{id} {
+        allow read: if active();
+        allow create: if can('items') && can('prices');
+        // بدون صلاحية الأسعار: يكدر يعدّل المادّة بس ما يغيّر سعرها
+        allow update: if can('items') && (can('prices') || request.resource.data.price == resource.data.price);
+        allow delete: if can('items') && can('prices');
+      }
+      match /movements/{id} { allow read: if active(); allow create: if can('items'); allow update, delete: if can('items') && can('prices'); }
+      match /categories/{id} { allow read: if active(); allow write: if can('settings'); }
+
+      match /customers/{id} {
+        allow read: if active();
+        allow create, update: if can('customers') || can('debtSale');
+        allow delete: if can('removeDebt');
+      }
+      // البيع: الموظّف يضيف بيع، بس ما يعدّل ولا يحذف (حذف الدين يحتاج صلاحية)
+      match /sales/{id} {
+        allow read: if active();
+        allow create: if can('sell') && (request.resource.data.paid >= request.resource.data.total || can('debtSale'));
+        allow update, delete: if can('removeDebt');
+      }
+      match /payments/{id} {
+        allow read: if active();
+        allow create: if can('collect');
+        allow update, delete: if can('removeDebt');
+      }
+
+      match /expenses/{id} { allow read, write: if can('expenses'); }
+      match /expenseCats/{id} { allow read: if active(); allow write: if can('expenses'); }
+      match /obligations/{id} { allow read, write: if can('expenses'); }
+      match /dues/{id} { allow read, write: if can('expenses'); }
+      match /cameras/{id} { allow read, write: if can('cameras'); }
+
+      // سجلّ الحذف: كل حذف لازم صاحبه يملك صلاحيته
+      match /deleted/{id} {
+        allow read: if active();
+        allow create, update: if active() && canDelete(request.resource.data.coll);
+      }
+    }
+  }
+}

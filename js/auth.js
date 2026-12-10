@@ -30,7 +30,13 @@ const Auth = (() => {
   let session = null;
   try { session = JSON.parse(localStorage.getItem(SESSION)); } catch {}
 
+  const fbMode = () => typeof FB !== 'undefined' && FB.enabled();
   const user = () => {
+    if (fbMode()) {
+      const m = FB.member;
+      if (!m || m.status !== 'active') return null;
+      return { id: m.uid, username: m.email, name: m.name || m.email, role: m.role, perms: m.perms || [], active: true };
+    }
     if (!session) return null;
     const u = Store.db.users.find(x => x.id === session.uid);
     if (!u || u.active === false) return null;
@@ -53,7 +59,7 @@ const Auth = (() => {
     localStorage.setItem(SESSION, JSON.stringify(session));
     return u;
   }
-  function logout() { session = null; localStorage.removeItem(SESSION); }
+  function logout() { session = null; localStorage.removeItem(SESSION); if (fbMode()) FB.logout(); }
 
   async function saveUser({ id, username, name, password, role, perms, active }) {
     username = String(username || '').trim();
@@ -76,7 +82,9 @@ const Auth = (() => {
     if (id === session?.uid) throw new Error('لا يمكن حذف حسابك الحالي');
     Store.del('users', id);
   }
-  const usingDefaultPassword = () => { const u = user(); return u && u.id === 'u-admin' && u.salt === 'default'; };
+  const usingDefaultPassword = () => { if (fbMode()) return false; const u = user(); return u && u.id === 'u-admin' && u.salt === 'default'; };
+  // الاسم الظاهر لأي مستخدم (من حسابات كوكل أو المحلّية)
+  const nameOf = (username) => (fbMode() && FB.members.find(m => m.email === username)?.name) || Store.db.users.find(u => u.username === username)?.name || username;
 
-  return { PERMS, EMPLOYEE_DEFAULT, user, isAdmin, can, login, logout, saveUser, deleteUser, usingDefaultPassword };
+  return { PERMS, EMPLOYEE_DEFAULT, user, isAdmin, can, login, logout, saveUser, deleteUser, usingDefaultPassword, nameOf, fbMode };
 })();
