@@ -1,16 +1,32 @@
 {
+  "id": "/national-isp-pos/",
   "name": "المكتب الوطني للإنترنت — الكاشير",
   "short_name": "الوطني POS",
+  "description": "نظام كاشير ومبيعات ومخزون لمكتب الإنترنت: راوترات، كيبلات UTP وفايبر، محوّلات وكاميرات — مع ديون المشتركين والمصاريف والرواتب.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./#pos",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#080c0b",
   "theme_color": "#080c0b",
+  "categories": ["business", "finance", "productivity"],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "screenshots/phone-pos.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "الكاشير" },
+    { "src": "screenshots/phone-expenses.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "المصاريف والرواتب" },
+    { "src": "screenshots/wide-pos.png", "sizes": "1920x1080", "type": "image/png", "form_factor": "wide", "label": "الكاشير على الحاسبة" }
+  ],
+  "shortcuts": [
+    { "name": "بيع جديد", "url": "./#pos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "المبيعات", "url": "./#sales", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "المشتركين والديون", "url": "./#customers", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

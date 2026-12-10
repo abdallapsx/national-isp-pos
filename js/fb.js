@@ -139,6 +139,17 @@ const FB = (() => {
   }
   const updateMember = (uid, data) => shop().collection('members').doc(uid).update(data);
   const deleteMember = (uid) => shop().collection('members').doc(uid).delete();
+  // حذف الحساب نهائياً (شرط كوكل بلي): يحذف العضوية وحساب الدخول
+  async function deleteMyAccount() {
+    const u = currentUser(); if (!u) return;
+    if (member?.role === 'admin' && members.filter(m => m.role === 'admin' && m.status === 'active').length <= 1)
+      throw new Error('أنت المدير الوحيد — عيّن مدير ثاني أولاً قبل حذف حسابك');
+    stopSync();
+    await shop().collection('members').doc(u.uid).delete().catch(() => {});
+    try { await u.delete(); }
+    catch (e) { if (e.code === 'auth/requires-recent-login') { await auth.signOut(); throw new Error('لأمان حسابك: سجّل دخول من جديد وبعدها احذف الحساب'); } throw nice(e); }
+    localStorage.removeItem(MEM_KEY);
+  }
 
   /* ---------- الصلاحيات (نفسها بقواعد السيرفر) ---------- */
   const can = (p) => member && member.status === 'active' && (member.role === 'admin' || (member.perms || []).includes(p));
@@ -296,7 +307,7 @@ const FB = (() => {
     enabled, init, saveConfig, clearConfig, get config() { return config; }, get status() { return status; }, get member() { return member; }, get members() { return members; },
     onStatus: (f) => statusL.push(f), onMembers: (f) => membersL.push(f),
     onAuth, currentUser, loginEmail, signup, loginGoogle, resetPassword, logout,
-    resolveMember, createShop, requestJoin, watchMember, updateMember, deleteMember,
+    resolveMember, createShop, requestJoin, watchMember, updateMember, deleteMember, deleteMyAccount,
     startSync, stopSync, syncNow: () => push(), can,
   };
 })();

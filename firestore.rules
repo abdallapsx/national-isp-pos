@@ -31,7 +31,9 @@ service cloud.firestore {
           (request.resource.data.role == 'employee' && request.resource.data.status == 'pending' && request.resource.data.perms.size() == 0)
           || (request.resource.data.role == 'admin' && request.resource.data.status == 'active'
               && getAfter(/databases/$(database)/documents/shops/$(shop)).data.owner == request.auth.uid));
-        allow update, delete: if admin();
+        allow update: if admin();
+        // كل شخص يكدر يحذف حسابه بنفسه (شرط كوكل بلي)
+        allow delete: if admin() || request.auth.uid == uid;
       }
 
       match /meta/{doc} { allow read: if active(); allow write: if can('settings'); }

@@ -394,7 +394,7 @@ function renderRail() {
       <span class="av">${esc((u?.name || '?').trim().charAt(0))}</span>
       <b>${esc(u?.name || '')}</b>
       <small>${u?.role === 'admin' ? 'مدير' : 'كاشير'}</small><small class="mono" title="${esc(u?.username || '')}">${Auth.fbMode() ? esc(u?.username || '') : '@' + esc(u?.username || '')}</small>
-      <button class="me-out" data-act="logout">${ic('logout')}خروج</button>
+      <div style="display:flex;gap:4px"><button class="me-out" data-act="my-account" title="حسابي">${ic('user')}حسابي</button><button class="me-out" data-act="logout">${ic('logout')}خروج</button></div>
     </div>
     <button class="sync-pill ${ss.state}" data-act="sync" title="${esc(ss.msg)}"><span class="led"></span><span>${syncLabel(ss)}</span></button>
     <div class="clock" id="clock"></div>`;
@@ -1866,6 +1866,21 @@ document.addEventListener('click', async (e) => {
     case 'refresh': render(); toast('تم التحديث'); break;
     case 'period': setPeriod(el.dataset.k); render(); break;
     case 'close': case 'close-bg': closeModal(); break;
+    case 'my-account': {
+      const u = me();
+      modal({ icon: 'user', color: 'c-violet', title: 'حسابي', sub: esc(u.username),
+        body: `<div class="kv"><span>الاسم</span><b>${esc(u.name)}</b></div><div class="kv"><span>الدور</span><b>${u.role === 'admin' ? 'مدير' : 'موظّف'}</b></div>
+          ${Auth.fbMode() ? `<div class="box"><h4 class="t-red">حذف الحساب</h4><p class="small muted" style="margin:0 0 10px;line-height:1.8">يحذف حساب الدخول وعضويتك بالمتجر نهائياً. سجلّات المبيعات اللي سوّيتها تبقى محفوظة لحسابات المتجر.</p>
+            <button class="btn danger" data-act="del-my-account">${ic('trash')}حذف حسابي نهائياً</button></div>` : ''}
+          <a class="small muted" href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>`,
+      });
+      break;
+    }
+    case 'del-my-account':
+      confirmBox('متأكد تريد تحذف حسابك <b>نهائياً</b>؟ ما تكدر ترجعه.', async () => {
+        try { await FB.deleteMyAccount(); toast('تم حذف الحساب'); setTimeout(() => location.reload(), 800); } catch (err) { toast(err.message, 'err'); }
+      }, 'حذف نهائي');
+      break;
     case 'logout': confirmBox('تسجيل خروج من هذا الجهاز؟', logout, 'خروج'); break;
 
     /* الكاشير */

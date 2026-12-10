@@ -538,3 +538,11 @@ details.box summary{cursor:pointer}
 .fb-panel{border-color:#f6ae2d55;background:linear-gradient(160deg,#2a200c,var(--panel) 45%)}
 .fb-logo{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#f6ae2d22;color:#f6ae2d}
 textarea.inp{resize:vertical;font-size:12px;line-height:1.5;direction:ltr;text-align:left}
+.me-card>div{justify-content:center}
+@media (max-width:900px){
+  .rail>*{flex-shrink:0}
+  .me-card>div{gap:2px}
+  .me-out{font-size:0;padding:6px;gap:0}
+  .me-out svg.i{width:16px;height:16px}
+}
+@media (max-width:900px){ .rail .nav{width:auto;min-width:66px} }
