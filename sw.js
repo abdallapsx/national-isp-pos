@@ -1,5 +1,5 @@
 /* Service Worker — يشغّل الموقع بدون نت (من آخر نسخة) ويعرض الإشعارات */
-const CACHE = 'watani-pos-v8';
+const CACHE = 'watani-pos-v9';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/sync.js', 'js/firebase-config.js', 'js/fb.js', 'js/auth.js', 'js/notify.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png', 'privacy.html'];
 
 self.addEventListener('install', (e) => {

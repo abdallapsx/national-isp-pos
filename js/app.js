@@ -202,7 +202,10 @@ function authShell(inner) {
 function showSplash(msg, err) {
   authShell(`<p>${esc(msg)}</p>${err ? `<button class="pay-btn" onclick="location.reload()">${ic('refresh')}إعادة المحاولة</button>` : '<div class="spinner"></div>'}`);
 }
-const googleBtn = `<button type="button" class="g-btn" id="g-btn"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المتابعة بحساب كوكل</button>`;
+// داخل تطبيق الأندرويد: كوكل يمنع الدخول بحسابه من داخل التطبيقات، فنستعمل الإيميل
+const IN_APP = /WataniApp/.test(navigator.userAgent) && !!window.Android;
+const googleBtn0 = `<button type="button" class="g-btn" id="g-btn"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المتابعة بحساب كوكل</button>`;
+const googleBtn = IN_APP ? `<div class="hint" style="margin:0;text-align:center">بالتطبيق: ادخل بالإيميل وكلمة المرور. إذا حسابك مسوّى بكوكل، اضغط "نسيت كلمة المرور" وسوّيله كلمة مرور.</div>` : googleBtn0;
 function showFbLogin(mode = 'login', msg = '') {
   const tabs = `<div class="seg" style="width:100%;margin:0"><button class="${mode === 'login' ? 'on' : ''}" data-mode="login" style="flex:1;justify-content:center">دخول</button><button class="${mode === 'signup' ? 'on' : ''}" data-mode="signup" style="flex:1;justify-content:center">إنشاء حساب</button></div>`;
   const pass = (id, ac) => `<div class="pass-wrap"><input class="inp num" type="password" id="${id}" autocomplete="${ac}" required minlength="6"><button type="button" class="icon-btn" data-eye="${id}" tabindex="-1">${ic('eye')}</button></div>`;
@@ -1835,7 +1838,7 @@ function printHTML(html) {
   let css = $('#print-page-css'); if (!css) { css = document.createElement('style'); css.id = 'print-page-css'; document.head.appendChild(css); }
   css.textContent = PR.paper === 'a4' ? '@page{size:A4;margin:12mm}' : `@page{size:${PR.paper}mm auto;margin:2mm}`;
   $('#print-area').innerHTML = Array.from({ length: PR.copies || 1 }, () => html).join('<div style="page-break-after:always"></div>');
-  setTimeout(() => window.print(), 50);
+  setTimeout(() => { if (IN_APP) window.Android.print('وصل'); else window.print(); }, 50);
 }
 function printSale(id) { const s = db().sales.find(x => x.id === id); if (s) printHTML(receiptHTML(s)); }
 
@@ -2071,6 +2074,12 @@ document.addEventListener('click', async (e) => {
       if (db().expenses.some(x => x.category === id)) return toast('لا يمكن حذف بند عليه مصاريف', 'err');
       Store.del('expenseCats', id); render(); break;
     case 'export': {
+      const fname = `watani-pos-backup-${ymd(new Date())}.json`;
+      if (IN_APP) {
+        const b64 = btoa(unescape(encodeURIComponent(Store.exportJSON(true))));
+        const where = window.Android.saveFile(fname, b64, 'application/json');
+        toast(where ? `انحفظت النسخة بمجلّد التنزيلات: ${fname}` : 'فشل الحفظ', where ? '' : 'err'); break;
+      }
       const blob = new Blob([Store.exportJSON(true)], { type: 'application/json' });
       const a2 = document.createElement('a'); a2.href = URL.createObjectURL(blob);
       a2.download = `watani-pos-backup-${ymd(new Date())}.json`; document.body.appendChild(a2); a2.click(); a2.remove();
@@ -2161,6 +2170,14 @@ Sync.onStatus((s) => {
   renderRail();
   if ((S.page === 'settings' || S.page === 'admin') && !modalOpen() && document.activeElement?.tagName !== 'INPUT' && !$('#shell').hidden) render();
 });
+
+/* --- زر الرجوع بتطبيق الأندرويد --- */
+window.__androidBack = () => {
+  if ($('#dp-pop')) { closeDP(); return true; }
+  if (modalOpen()) { closeModal(); return true; }
+  if (!$('#shell').hidden && S.page !== 'pos' && PAGES.pos.ok()) { go('pos'); return true; }
+  return false;
+};
 
 /* --- التشغيل --- */
 (async function boot() {

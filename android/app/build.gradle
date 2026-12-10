@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.watani.pos'
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.watani.pos"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("WATANI_KEYSTORE") ?: "../watani.keystore")
+            storePassword System.getenv("WATANI_KS_PASS")
+            keyAlias "watani"
+            keyPassword System.getenv("WATANI_KS_PASS")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
