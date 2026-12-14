@@ -840,6 +840,7 @@ function viewSales(v) {
         <thead><tr><th>#</th><th>التاريخ</th><th>المشترك</th><th>المواد</th><th>المجموع</th>${rep ? '<th>الربح</th>' : ''}<th>الدفع</th><th>الموظف</th><th></th></tr></thead>
         <tbody>${list.map(saleRow).join('') || `<tr><td colspan="9" class="muted">لا نتائج</td></tr>`}</tbody>
       </table></div>
+      <div class="sale-cards">${list.map(saleCard).join('') || '<div class="empty">لا نتائج</div>'}</div>
     </div>` : `<div style="margin-top:12px">${empty('cart', 'لا مبيعات في هذه الفترة')}</div>`}
   </div>`;
   bindPeriod();
@@ -850,6 +851,33 @@ function payBadge(s) {
   if (rest <= 0) return `<span class="badge c-blue">نقداً</span>`;
   if (s.paid > 0) return `<span class="badge c-violet">جزئي</span>`;
   return `<span class="badge c-amber">دين</span>`;
+}
+// بطاقة بيع كاملة (للموبايل وتطبيق الأندرويد)
+function saleCard(s) {
+  const rest = s.customerId ? (custLedger(s.customerId).rem.get(s.id) || 0) : Math.max(0, s.total - s.paid);
+  const type = s.total - s.paid <= 0 ? ['نقداً', 'c-blue'] : s.paid > 0 ? ['جزئي', 'c-violet'] : ['دين', 'c-amber'];
+  const state = rest > 0 ? `<span class="st-chip ${s.paid > 0 || rest < s.total - s.paid ? 'no' : 'late'}">باقي ${moneyTxt(rest)}</span>` : `<span class="st-chip ok">${ic('check')}مسدّد</span>`;
+  return `<div class="scard">
+    <div class="scard-h">
+      <div class="scard-no"><small>وصل</small><b class="num">#${s.no}</b></div>
+      <div class="scard-dt"><span class="num">${showDate(s.date)}</span><span>${showTime(s.date)}</span></div>
+      <span class="badge ${type[1]}">${type[0]}</span>
+    </div>
+    <div class="scard-meta">
+      <span>${ic('user')}${esc(Auth.nameOf(s.user) || '—')}</span>
+      ${s.customerName ? `<span>${ic('users')}${esc(s.customerName)}${s.customerPhone ? ` · <a class="num" href="tel:${esc(s.customerPhone)}">${esc(s.customerPhone)}</a>` : ''}</span>` : '<span class="muted">زبون نقدي</span>'}
+    </div>
+    <div class="scard-items">${s.items.map(l => `<div><span>${esc(l.name)}</span><span class="muted" style="white-space:nowrap"><span class="num">${qtyFmt(l.qty)}</span> ${esc(l.unit)} × <span class="num">${nf.format(l.price)}</span></span></div>`).join('')}</div>
+    <div class="scard-tot">
+      <div><small>الإجمالي</small><b>${money(s.total)}</b>${s.discount ? `<small class="muted">خصم ${moneyTxt(s.discount)}</small>` : ''}</div>
+      <div class="scard-st"><small>الحالة</small>${state}</div>
+    </div>
+    <div class="scard-acts">
+      <button class="btn" data-act="receipt" data-id="${s.id}">${ic('eye')}عرض</button>
+      <button class="btn pri" data-act="print" data-id="${s.id}">${ic('print')}طباعة</button>
+      ${can('removeDebt') ? `<button class="btn danger" data-act="del-sale" data-id="${s.id}">${ic('trash')}إلغاء</button>` : ''}
+    </div>
+  </div>`;
 }
 function saleRow(s) {
   const p = Store.saleProfit(s);

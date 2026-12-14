@@ -546,3 +546,31 @@ textarea.inp{resize:vertical;font-size:12px;line-height:1.5;direction:ltr;text-a
   .me-out svg.i{width:16px;height:16px}
 }
 @media (max-width:900px){ .rail .nav{width:auto;min-width:66px} }
+
+/* ================= v7 — بطاقات المبيعات بالموبايل ================= */
+.sale-cards{display:none}
+@media (max-width:900px){
+  .panel .tbl-wrap:has(+ .sale-cards){display:none}
+  .sale-cards{display:grid;gap:10px}
+  .scard{background:var(--panel-2);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:10px;border-right:4px solid var(--brand)}
+  .scard-h{display:flex;align-items:center;gap:10px}
+  .scard-no{display:grid;line-height:1.1;text-align:center;background:var(--brand-bg);color:var(--brand);border-radius:12px;padding:6px 10px;min-width:56px}
+  .scard-no small{font-size:10px;color:var(--muted)}
+  .scard-no b{font-size:20px}
+  .scard-dt{flex:1;display:grid;font-size:13px}
+  .scard-dt span+span{color:var(--muted);font-size:12px}
+  .scard-meta{display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
+  .scard-meta span{display:flex;align-items:center;gap:6px}
+  .scard-meta svg.i{width:14px;height:14px}
+  .scard-meta a{color:inherit}
+  .scard-items{display:grid;gap:4px;background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px}
+  .scard-items>div{display:flex;justify-content:space-between;gap:10px}
+  .scard-items>div span:first-child{font-weight:600}
+  .scard-tot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+  .scard-tot>div{display:grid;gap:3px}
+  .scard-tot small{font-size:11px;color:var(--muted)}
+  .scard-tot b{font-size:19px;color:var(--brand)}
+  .scard-st{justify-items:end}
+  .scard-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:6px;border-top:1px solid var(--line);padding-top:10px}
+  .scard-acts .btn{padding:9px 6px}
+}
