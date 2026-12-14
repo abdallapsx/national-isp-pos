@@ -574,3 +574,8 @@ textarea.inp{resize:vertical;font-size:12px;line-height:1.5;direction:ltr;text-a
   .scard-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:6px;border-top:1px solid var(--line);padding-top:10px}
   .scard-acts .btn{padding:9px 6px}
 }
+.ver{font-size:10px;color:var(--muted-2);text-align:center;margin-top:2px}
+.upd-bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:10px;background:var(--panel-3);border:1px solid var(--brand-d);border-radius:14px;padding:10px 14px;box-shadow:0 12px 40px #000a;max-width:calc(100% - 20px);font-size:13px;animation:pop .2s}
+.upd-bar svg.i{color:var(--brand)}
+@media (max-width:900px){.ver{display:none}}
+.ver-login{font-size:11px;color:var(--muted-2);text-align:center}

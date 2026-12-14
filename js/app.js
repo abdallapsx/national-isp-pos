@@ -2,6 +2,9 @@
 (() => {
 'use strict';
 
+// رقم نسخة النظام — يتغيّر مع كل تحديث (bump-version.sh)
+const APP_VERSION = '1.1';
+
 /* ---------------- أدوات ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -175,6 +178,7 @@ function showLogin(msg = '') {
           <button type="button" class="icon-btn" id="l-eye" tabindex="-1">${ic('eye')}</button></div></div>
         <div class="login-err" id="l-err">${esc(msg)}</div>
         <button class="pay-btn" type="submit">${ic('key')}دخول</button>
+        <div class="ver-login num">v${APP_VERSION}</div>
       </form>
     </div>`;
   $('#l-eye').onclick = () => { const p = $('#l-pass'); p.type = p.type === 'password' ? 'text' : 'password'; $('#l-eye').innerHTML = ic(p.type === 'password' ? 'eye' : 'eyeOff'); };
@@ -197,7 +201,7 @@ function authShell(inner) {
   $('#shell').hidden = true; closeModal();
   document.title = `${st().shopName} — تسجيل الدخول`;
   $('#login-root').innerHTML = `<div class="login"><div class="login-card">
-    <div class="lg">${logoHTML()}</div><h1>${esc(st().shopName)}</h1>${inner}</div></div>`;
+    <div class="lg">${logoHTML()}</div><h1>${esc(st().shopName)}</h1>${inner}<div class="ver-login num">v${APP_VERSION}</div></div></div>`;
 }
 function showSplash(msg, err) {
   authShell(`<p>${esc(msg)}</p>${err ? `<button class="pay-btn" onclick="location.reload()">${ic('refresh')}إعادة المحاولة</button>` : '<div class="spinner"></div>'}`);
@@ -400,7 +404,8 @@ function renderRail() {
       <div style="display:flex;gap:4px"><button class="me-out" data-act="my-account" title="حسابي">${ic('user')}حسابي</button><button class="me-out" data-act="logout">${ic('logout')}خروج</button></div>
     </div>
     <button class="sync-pill ${ss.state}" data-act="sync" title="${esc(ss.msg)}"><span class="led"></span><span>${syncLabel(ss)}</span></button>
-    <div class="clock" id="clock"></div>`;
+    <div class="clock" id="clock"></div>
+    <div class="ver num" title="نسخة النظام">v${APP_VERSION}</div>`;
   tick();
 }
 const syncLabel = (s) => ({ off: 'بدون مزامنة', ok: 'متزامن', busy: 'جارٍ…', pending: 'بانتظار', error: 'خطأ', offline: 'بدون نت' }[s.state] || '');
@@ -1903,10 +1908,13 @@ document.addEventListener('click', async (e) => {
         body: `<div class="kv"><span>الاسم</span><b>${esc(u.name)}</b></div><div class="kv"><span>الدور</span><b>${u.role === 'admin' ? 'مدير' : 'موظّف'}</b></div>
           ${Auth.fbMode() ? `<div class="box"><h4 class="t-red">حذف الحساب</h4><p class="small muted" style="margin:0 0 10px;line-height:1.8">يحذف حساب الدخول وعضويتك بالمتجر نهائياً. سجلّات المبيعات اللي سوّيتها تبقى محفوظة لحسابات المتجر.</p>
             <button class="btn danger" data-act="del-my-account">${ic('trash')}حذف حسابي نهائياً</button></div>` : ''}
+          <div class="kv"><span>نسخة النظام</span><b class="num">v${APP_VERSION}</b></div>
+          <button class="btn" data-act="check-update">${ic('refresh')}فحص التحديثات</button>
           <a class="small muted" href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>`,
       });
       break;
     }
+    case 'check-update': closeModal(); checkUpdate(false); break;
     case 'del-my-account':
       confirmBox('متأكد تريد تحذف حسابك <b>نهائياً</b>؟ ما تكدر ترجعه.', async () => {
         try { await FB.deleteMyAccount(); toast('تم حذف الحساب'); setTimeout(() => location.reload(), 800); } catch (err) { toast(err.message, 'err'); }
@@ -2198,6 +2206,32 @@ Sync.onStatus((s) => {
   renderRail();
   if ((S.page === 'settings' || S.page === 'admin') && !modalOpen() && document.activeElement?.tagName !== 'INPUT' && !$('#shell').hidden) render();
 });
+
+/* --- فحص التحديثات: إذا نزلت نسخة جديدة يطلع شريط "تحديث" --- */
+async function checkUpdate(silent) {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    if (j.version && j.version !== APP_VERSION) {
+      if (!$('#upd-bar')) {
+        const d = document.createElement('div'); d.id = 'upd-bar'; d.className = 'upd-bar';
+        d.innerHTML = `${ic('refresh')}<span>نسخة جديدة <b class="num">v${esc(j.version)}</b>${j.notes ? ` — ${esc(j.notes)}` : ''}</span><button class="btn sm pri" id="upd-go">تحديث الآن</button>`;
+        document.body.appendChild(d);
+        $('#upd-go').onclick = applyUpdate;
+      }
+      // إذا الفاتورة فارغة وما كو نافذة مفتوحة نحدّث مباشرة
+      if (!S.cart.length && !modalOpen() && document.visibilityState === 'visible' && !silent) applyUpdate();
+    } else if (!silent && j.version) toast(`النظام محدّث — v${APP_VERSION}`);
+  } catch {}
+}
+async function applyUpdate() {
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch {}
+  try { const rs = await navigator.serviceWorker?.getRegistrations(); await Promise.all((rs || []).map(r => r.update())); } catch {}
+  location.reload();
+}
+setTimeout(() => checkUpdate(true), 4000);
+setInterval(() => checkUpdate(true), 3 * 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(true); });
 
 /* --- زر الرجوع بتطبيق الأندرويد --- */
 window.__androidBack = () => {

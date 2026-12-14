@@ -1,5 +1,5 @@
 /* Service Worker — يشغّل الموقع بدون نت (من آخر نسخة) ويعرض الإشعارات */
-const CACHE = 'watani-pos-v10';
+const CACHE = 'watani-pos-1.1';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/store.js', 'js/sync.js', 'js/firebase-config.js', 'js/fb.js', 'js/auth.js', 'js/notify.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png', 'privacy.html'];
 
 self.addEventListener('install', (e) => {
@@ -19,7 +19,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; })
+    // no-cache: دائماً يتأكد من السيرفر حتى يوصل أي تحديث فوراً
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return r; })
       .catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
 });
